@@ -23,6 +23,7 @@ just ready           # Run everything CI runs
 vp run preview       # Preview the production build locally
 just deploy-dry-run  # Build and validate a Cloudflare deploy
 vp run deploy        # Publish to docs.lumiscia.com
+vp run deploy:beta   # Publish a preview to beta-docs.lumiscia.com
 ```
 
 ## Project Structure
@@ -38,6 +39,12 @@ The site publishes with Wrangler as a Cloudflare Workers static assets app. TanS
 
 ```sh
 vp run deploy
+```
+
+To preview unreleased docs, deploy the current checkout to the separate `beta` Worker at `beta-docs.lumiscia.com`. Production traffic stays on `docs.lumiscia.com`, and the preview build sets `noindex` and points its Markdown links at the beta origin.
+
+```sh
+vp run deploy:beta
 ```
 
 Wrangler generated types are intentionally ignored by Git. Regenerate them locally with:

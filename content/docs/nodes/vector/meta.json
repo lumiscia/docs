@@ -1,5 +1,17 @@
 {
   "title": "Vector",
   "defaultOpen": false,
-  "pages": ["path", "shape"]
+  "pages": [
+    "fill-2d",
+    "instance-2d",
+    "merge-2d",
+    "offset-2d",
+    "path-2d",
+    "render-2d",
+    "shadow-2d",
+    "shape-2d",
+    "stroke-2d",
+    "switch-2d",
+    "text-2d"
+  ]
 }

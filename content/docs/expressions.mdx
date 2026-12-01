@@ -1,6 +1,6 @@
 ---
 title: Expressions
-description: Expression syntax, globals and built-in functions for animating node params.
+description: Expression syntax, globals, easings and all 72 built-in functions for animating node params.
 ---
 
 An expression is a param value that Lumen evaluates on every frame. In composition JSON it is a string that starts with `=`.
@@ -20,9 +20,11 @@ To store a literal string that starts with `=`, write `==`. `"==total"` is the t
 
 ## Where expressions work
 
-Most params accept an expression in place of a literal: numbers, booleans, text, enums, vec2 params such as `position`, vec3 params such as a 3D node's `position`, and color and paint params such as `fill_paint`. A few params take literals only, such as `merge.mask_mode`, `resize.mode`, `background.width` and `background.height`, `clip.composition` and `clip.end`, and the 3D enums `shape_3d.shape`, `light_3d.light` and `render_3d.output`. The [node reference](nodes) lists which. Audio track and clip `gain` takes expressions too.
+Most params accept an expression in place of a literal: numbers, booleans, text, enums, vec2 params such as `position`, vec3 params such as a 3D node's `position`, plain colors such as `material_3d.color`, and paint params such as `fill_2d.paint` and `background.paint`. Inside a gradient object, `start`, `end`, `center`, `focal`, `radius`, `angle`, and each stop's `offset` and `color` also accept expressions. Expressions work inside `shadow_2d` shadow fields, `color_correct` curve point numbers, `stroke_2d.dash`, and audio track and clip `gain` as well.
 
-The expression's result must fit the param. A number param takes a number or a boolean, a vec2 param takes a vec2, a vec3 param takes a vec3, and a color or paint param takes a color (a paint expression gives a solid color, not a gradient). An enum param takes the option's name as a string, such as `=if(frame > 10, 'italic', 'normal')` for `font_style`. A value that names no option is an error, and so is NaN or infinity for an enum or integer param.
+Structural params take literals only, such as `shape_2d.geometry_kind`, `merge.mask_mode`, `clip.composition`, `render_3d.output` and `instance_2d.data`. The [node reference](nodes) lists which params accept expressions.
+
+The expression's result must fit the param. A number param takes a number or a boolean, a vec2 param takes a vec2, a vec3 param takes a vec3, and a color or paint param takes a color (an expression on a paint param gives a solid color; to animate a gradient, put expressions inside the gradient's fields). An enum param takes the option's name as a string, such as `=if(frame > 10, 'italic', 'normal')` for `font_style`. A value that names no option is an error, and so is NaN or infinity for an enum or integer param.
 
 ## Values
 
@@ -53,9 +55,9 @@ A boolean converts to `1` or `0` where a number is needed. Strings, vectors and 
 
 Inside a template, `frame` and `time` follow the template's own clock, which the playing clip's `start`, `offset` and `speed` set.
 
-The `text` node's `glyph_offset`, `glyph_scale`, `glyph_rotation` and `glyph_opacity` params are evaluated once per glyph. In them, `glyph`, `word`, `line` and `span` are the zero-based index of the glyph, word, line and [span](nodes/source/text) being drawn, and `glyph_count`, `word_count`, `line_count` and `span_count` are their totals. In plain string content, `span` is 0 and `span_count` is 1. Anywhere else, these globals are an error.
+The `text` node's `glyph_offset`, `glyph_scale`, `glyph_rotation` and `glyph_opacity` params are evaluated once per glyph. In them, `glyph`, `word`, `line` and `span` are the zero-based index of the glyph, word, line and [span](nodes/source/text) being drawn, and `glyph_count`, `word_count`, `line_count` and `span_count` are their totals. In plain string content, `span` is 0 and `span_count` is 1. Anywhere else, these eight globals are an error.
 
-An `instance_3d` evaluates its `position`, `rotation` and `scale` once per copy. In them, `instance` is the index of the copy being placed, from 0, and `instance_count` is the node's `count`. Anywhere else, these two are an error.
+[`instance_2d`](nodes/vector/instance-2d) (in `position`, `scale`, `rotation`, `anchor`, `opacity` and `tint`) and [`instance_3d`](nodes/scene/instance-3d) (in `position`, `rotation`, `scale` and `tint`) evaluate their per-copy params once per copy. In them, `instance` is the zero-based index of the copy being placed, and `instance_count` is the copy count for that frame. Anywhere else, these two globals are an error.
 
 There is no global for the timeline length. Write the frame count as a number when you need it.
 
@@ -81,26 +83,26 @@ Two vec2 values, or two vec3 values, add, subtract, multiply and divide componen
 
 ### Math
 
-| Function                                       | Result                                                                                           |
-| ---------------------------------------------- | ------------------------------------------------------------------------------------------------ |
-| `min(a, b, ...)`                               | Smallest of two or more numbers.                                                                 |
-| `max(a, b, ...)`                               | Largest of two or more numbers.                                                                  |
-| `abs(x)`                                       | Absolute value.                                                                                  |
-| `floor(x)`                                     | Rounds down.                                                                                     |
-| `ceil(x)`                                      | Rounds up.                                                                                       |
-| `round(x)`                                     | Rounds to the nearest integer.                                                                   |
-| `fract(x)`                                     | Fractional part.                                                                                 |
-| `mod(x, divisor)`                              | Remainder, with the sign of `x`.                                                                 |
-| `pow(base, exponent)`                          | `base` raised to `exponent`.                                                                     |
-| `sign(x)`                                      | -1, 0 or 1 by the sign of `x`.                                                                   |
-| `sin(radians)`                                 | Sine.                                                                                            |
-| `cos(radians)`                                 | Cosine.                                                                                          |
-| `atan2(y, x)`                                  | Angle in radians of the point `(x, y)` from the +x axis, from -π to π.                           |
-| `hypot(x, y)`                                  | Length of the vector `(x, y)`.                                                                   |
-| `clamp(x, min, max)`                           | `x` limited to `min..max`.                                                                       |
-| `remap(x, from_min, from_max, to_min, to_max)` | `x` mapped from one range onto another, without clamping. `from_min` and `from_max` must differ. |
-| `smoothstep(edge0, edge1, x)`                  | Hermite smoothing of `x` between two edges, from 0 to 1.                                         |
-| `step(from, to, t)`                            | `to` once `t >= 1`, otherwise `from`.                                                            |
+| Function                                       | Result                                                                                                     |
+| ---------------------------------------------- | ---------------------------------------------------------------------------------------------------------- |
+| `min(a, b, ...)`                               | Smallest of two or more numbers.                                                                           |
+| `max(a, b, ...)`                               | Largest of two or more numbers.                                                                            |
+| `abs(x)`                                       | Absolute value.                                                                                            |
+| `floor(x)`                                     | Rounds down.                                                                                               |
+| `ceil(x)`                                      | Rounds up.                                                                                                 |
+| `round(x)`                                     | Rounds to the nearest integer.                                                                             |
+| `fract(x)`                                     | Fractional part.                                                                                           |
+| `mod(x, divisor)`                              | Remainder, with the sign of `x`.                                                                           |
+| `pow(base, exponent)`                          | `base` raised to `exponent`.                                                                               |
+| `sign(x)`                                      | -1, 0 or 1 by the sign of `x`.                                                                             |
+| `sin(radians)`                                 | Sine.                                                                                                      |
+| `cos(radians)`                                 | Cosine.                                                                                                    |
+| `atan2(y, x)`                                  | Angle in radians of the point `(x, y)` from the +x axis, from -π to π.                                     |
+| `hypot(x, y)`                                  | Length of the vector `(x, y)`.                                                                             |
+| `clamp(value, min, max)`                       | Limits `value` to `min..max` as `min(max(value, min), max)`, so crossed bounds (`min > max`) return `max`. |
+| `remap(x, from_min, from_max, to_min, to_max)` | `x` mapped from one range onto another, without clamping. `from_min` and `from_max` must differ.           |
+| `smoothstep(edge0, edge1, x)`                  | Hermite smoothing of `x` between two edges, from 0 to 1.                                                   |
+| `step(from, to, t)`                            | `to` once `t >= 1`, otherwise `from`.                                                                      |
 
 ### Animation
 
@@ -115,11 +117,11 @@ Two vec2 values, or two vec3 values, add, subtract, multiply and divide componen
 | `cubic_bezier(out, in)`                  | The easing CSS writes `cubic-bezier(out.x, out.y, in.x, in.y)`, with vec2 handles. Both x components must be from 0 to 1. |
 | `spring(t, stiffness, damping)`          | Spring from 0 to 1, `t` seconds after release. Stiffness defaults to 170 and damping to 26.                               |
 
-`tween`, `lerp` and `keyframes` interpolate numbers, vec2 and vec3 values, colors and path data. Two paths interpolate point by point, so they must have the same commands in the same order; that morphs a `path` node's `data`.
+`tween`, `lerp` and `keyframes` interpolate numbers, vec2 and vec3 values, colors and path data. Two paths interpolate point by point, so they must have the same commands in the same order; that morphs a [`path_2d`](nodes/vector/path-2d) node's `data`.
 
 ### Easings
 
-An easing is a value: a quoted name, or `cubic_bezier(out, in)`. The names are `'linear'`, `'hold'`, which keeps the value until the next key and then jumps, and these families, each with `in_`, `out_` and `in_out_` forms such as `'out_expo'`:
+An easing is a value: a quoted name, or `cubic_bezier(out, in)`. There are 33 named easings: `'linear'`, `'hold'` (keeps the value until the next key and then jumps), `'smooth'` (cubic Hermite spline across keyframes), and 10 families, each with `in_`, `out_` and `in_out_` forms such as `'out_expo'`:
 
 | Family                            | Shape                                    |
 | --------------------------------- | ---------------------------------------- |
@@ -131,7 +133,7 @@ An easing is a value: a quoted name, or `cubic_bezier(out, in)`. The names are `
 | `elastic`                         | Overshoots and oscillates like a spring. |
 | `bounce`                          | Bounces like a dropped ball.             |
 
-Each name except `linear` and `hold` is also a function of one argument, such as `out_bounce(t)`, that maps progress from 0 to 1. `ease(easing, t)` applies any easing, `cubic_bezier` included:
+Each of the 30 family names is also a built-in function of one argument, such as `out_bounce(t)`, that maps progress from 0 to 1. `'linear'`, `'hold'` and `'smooth'` are easing names only. `ease(easing, t)` applies any easing, `cubic_bezier` included:
 
 ```txt
 =ease(cubic_bezier(vec2(0.2, 0), vec2(0, 1)), progress(0, 24))
@@ -143,6 +145,12 @@ Each name except `linear` and `hold` is also a function of one argument, such as
 
 ```txt
 =keyframes(frame, 'out_cubic', key(0, vec2(100, 400)), key(30, vec2(640, 360)), key(60, vec2(640, 360), 'hold'), key(90, vec2(1180, 400)))
+```
+
+With `'smooth'`, `keyframes` fits a monotone cubic Hermite spline through the keys with continuous speed at every key. Each key's slope comes from its neighboring keys (one-sided at the ends, at jumps, or beside a key with another easing) and is limited per component so the curve never overshoots between keys. `'smooth'` applies to numbers, vec2 and vec3 values, and colors.
+
+```txt
+=keyframes(frame, 'smooth', key(0, vec2(120, 500)), key(30, vec2(640, 220)), key(60, vec2(1160, 480)))
 ```
 
 A key can hold text that isn't path data, such as a readout that steps between words, when its segment eases with `'hold'`:
@@ -171,26 +179,34 @@ Because `t` measures arc length, a steady `t` moves at a steady speed. Moves bet
 
 ```json
 {
-  "position": "=path_point('M 100 400 C 400 100 800 700 1180 400', progress(0, 60))",
-  "rotation": "=path_angle('M 100 400 C 400 100 800 700 1180 400', progress(0, 60))"
+  "id": 2,
+  "type": "shape_2d",
+  "params": {
+    "geometry_kind": "rectangle",
+    "width": 60,
+    "height": 30,
+    "position": "=path_point('M 100 400 C 400 100 800 700 1180 400', progress(0, 60))",
+    "rotation": "=path_angle('M 100 400 C 400 100 800 700 1180 400', progress(0, 60))"
+  }
 }
 ```
 
-### Values and text
+### Values, text and scope data
 
-| Function                                               | Result                                                                                                                                                                     |
-| ------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `vec2(x, y)`                                           | A vec2.                                                                                                                                                                    |
-| `vec3(x, y, z)`                                        | A vec3.                                                                                                                                                                    |
-| `rgb(r, g, b)`                                         | An opaque color from components in 0 to 255.                                                                                                                               |
-| `rgba(r, g, b, a)`                                     | A color with alpha, components in 0 to 255.                                                                                                                                |
-| `uppercase(text)`                                      | Text in uppercase.                                                                                                                                                         |
-| `lowercase(text)`                                      | Text in lowercase.                                                                                                                                                         |
-| `format(value, decimals, width, fill)`                 | A number as text with `decimals` digits after the point (default 0), padded on the left with the one-character `fill` (default a space) to `width` characters (default 0). |
-| `concat(parts...)`                                     | Strings and numbers joined into one string. A number shows as it does in a text param.                                                                                     |
-| `text_width(text, font_size, max_width, font_family)`  | Laid-out width of the text in pixels.                                                                                                                                      |
-| `text_height(text, font_size, max_width, font_family)` | Laid-out height of the text in pixels.                                                                                                                                     |
-| `prop(name)`                                           | A template prop, such as `prop('title')`. Only inside a template.                                                                                                          |
+| Function                                                                                                     | Result                                                                                                                                                                     |
+| ------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `vec2(x, y)`                                                                                                 | A vec2.                                                                                                                                                                    |
+| `vec3(x, y, z)`                                                                                              | A vec3.                                                                                                                                                                    |
+| `rgb(r, g, b)`                                                                                               | An opaque color from components in 0 to 255.                                                                                                                               |
+| `rgba(r, g, b, a)`                                                                                           | A color with alpha, components in 0 to 255.                                                                                                                                |
+| `uppercase(text)`                                                                                            | Text in uppercase.                                                                                                                                                         |
+| `lowercase(text)`                                                                                            | Text in lowercase.                                                                                                                                                         |
+| `format(value, decimals, width, fill)`                                                                       | A number as text with `decimals` digits after the point (default 0), padded on the left with the one-character `fill` (default a space) to `width` characters (default 0). |
+| `concat(parts...)`                                                                                           | Strings and numbers joined into one string. A number shows as it does in a text param.                                                                                     |
+| `text_width(text, font_size, max_width, font_family, font_weight, font_style, letter_spacing, line_height)`  | Laid-out width of the text in pixels (1 to 8 arguments, or `text_width(node(id))`).                                                                                        |
+| `text_height(text, font_size, max_width, font_family, font_weight, font_style, letter_spacing, line_height)` | Laid-out height of the text in pixels (1 to 8 arguments, or `text_height(node(id))`).                                                                                      |
+| `prop(name)`                                                                                                 | A template prop, such as `prop('title')`. Only inside a template.                                                                                                          |
+| `instance_data(name)`                                                                                        | Reads `data[name][instance]` as a number in an [`instance_2d`](nodes/vector/instance-2d) per-copy param. `name` must be a string literal.                                  |
 
 `format` rounds halves away from zero on the number as written, so `format(2.5)` is `'3'` and `format(1.005, 2)` is `'1.01'`. With a `'0'` fill the sign stays first: `format(-5, 0, 4, '0')` is `'-005'`. `value` must be finite, `decimals` a whole number from 0 to 20 and `width` one from 0 to 64. `concat` takes strings and numbers only, and its result is at most 1 MiB. Together they make a frame counter:
 
@@ -198,11 +214,26 @@ Because `t` measures arc length, a steady `t` moves at a steady speed. Moves bet
 =concat('frame ', format(frame, 0, 4, '0'), ' / 1200')
 ```
 
-`text_width` and `text_height` need only the first argument. Pass `node(id)` alone instead of text to measure a `text` node with its own font settings. `node(id)` takes no other arguments, so `text_width(node(8), 32)` fails when the composition loads.
+`text_width` and `text_height` require only the first argument. Omitted arguments take the [`text`](nodes/source/text) node's defaults (`font_style` must be `'normal'`, `'italic'` or `'oblique'`, and `line_height` is in pixels where `0` means `1.2 * font_size`). Pass `node(id)` alone instead of text to measure a `text` node (including its spans and `font_features`) or a [`text_2d`](nodes/vector/text-2d) node with all of its params. `node(id)` takes no other arguments, so `text_width(node(8), 32)` fails when the composition loads.
 
 ```txt
-=text_width('Launch', 64, 0, 'Roboto')
+=text_width('Launch', 64, 0, 'Roboto', 700, 'italic', 2, 0)
 =text_width(node(8)) + 48
+```
+
+`instance_data(name)` looks up the current copy's number in an `instance_2d` node's `data` object. Naming a list that `data` doesn't define fails validation, and reading past the end of the list fails the render.
+
+```json
+{
+  "id": 4,
+  "type": "instance_2d",
+  "params": {
+    "count": 4,
+    "data": { "height": [80, 140, 110, 190] },
+    "position": "=vec2(160 + instance * 120, 600 - instance_data('height'))",
+    "scale": "=vec2(1, instance_data('height') / 100)"
+  }
+}
 ```
 
 ## Node references
@@ -213,9 +244,9 @@ Because `t` measures arc length, a steady `t` moves at a steady speed. Moves bet
 =node(3, 'opacity') * 0.5
 ```
 
-It reads number, boolean, text, vec2, vec3 and color params. Paint params such as `fill_paint` and `text.color` can't be read. The id must be a number literal. Dotted reads such as `title.opacity` don't parse; use `node(id, 'param')`.
+It reads number, boolean, text, vec2, vec3 and plain color params (such as `material_3d.color` or `shadow.color`). Paint params such as `fill_2d.paint`, `background.paint` and `text.color` can't be read. The id must be a number literal. Dotted reads such as `title.opacity` don't parse; use `node(id, 'param')`.
 
-`node(id)` without a param name works only as the argument of `text_width` and `text_height`.
+`node(id)` without a param name works only as the argument of `text_width` and `text_height`, targeting a `text` or `text_2d` node.
 
 ## Functions
 
@@ -234,17 +265,17 @@ The top-level `functions` object defines functions you can call from any express
 }
 ```
 
-A body can use its parameters, the globals and other functions, and the leading `=` is optional. Lumen expands each call where you use it. Functions can't call each other in a cycle, and a name can't reuse a built-in, a global, `if`, `node`, `true` or `false`.
+A body can use its parameters, the globals and other functions, and the leading `=` is optional. Lumen expands each call where you use it. Functions can't call each other in a cycle, and a name can't reuse a built-in (including `instance_data`), a global, `if`, `node`, `true` or `false`.
 
 ## TypeScript helpers
 
-`@lumiscia/lumen-shared` exports a typed helper for every built-in, named in camelCase (`tween`, `keyframes`, `outExpo`, `pathPoint`, `textWidth`), plus the globals (`frame`, `time`, `fps`, `width`, `height`, glyph globals such as `glyph` and `spanCount`, and `instance` and `instanceCount`), easing names as `ease.outCubic`, `sec()` and `ms()` for durations, and `hex()` for colors. Each helper returns an `Expr` that node params accept directly and that serializes to an `=` string. A three-number tuple passed to a helper means `rgb(..)`, so write `vec3(x, y, z)` for a vector.
+`@lumiscia/lumen-shared` exports a typed helper for every built-in, named in camelCase (`tween`, `keyframes`, `outExpo`, `pathPoint`, `textWidth`, `instanceData`), plus `sampledKeys` for sampling a function into a `'smooth'` keyframe track, the globals (`frame`, `time`, `fps`, `width`, `height`, glyph globals such as `glyph` and `spanCount`, and `instance` and `instanceCount`), easing names as `ease.outCubic` and `ease.smooth`, `sec()` and `ms()` for durations, and `hex()` for colors. Each helper returns an `Expr` that node params accept directly and that serializes to an `=` string. A three-number tuple passed to a helper means `rgb(..)`, so write `vec3(x, y, z)` for a vector.
 
 ```ts
 import { Composition, ease, frame, sec, sin, tween } from "@lumiscia/lumen-shared";
 
 const composition = new Composition({
-  timeline: { fps: 30, duration_frames: 90 },
+  timeline: { fps: 30, durationFrames: 90 },
   renderSettings: { width: 1280, height: 720 },
 });
 
@@ -268,7 +299,7 @@ An expression mistake fails validation when you submit the render, or fails the 
 - a missing leading `=`, so the value is read as a literal,
 - `=` where you meant `==`,
 - an unknown variable, function or easing name,
-- a `glyph` global outside the `glyph_*` params, `instance` outside an `instance_3d`, or `prop()` outside a template,
+- a `glyph` global outside `text`'s `glyph_*` params, `instance` outside an `instance_2d` or `instance_3d`, `instance_data` outside `instance_2d` or naming a missing list, or `prop()` outside a template,
 - division or modulo by zero,
 - a string where a number is needed, such as `'12' + 1`,
 - a vec2 mixed with a vec3, or two paths with different commands in `lerp` or `keyframes`,

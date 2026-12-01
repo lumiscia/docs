@@ -1,9 +1,9 @@
 ---
 title: Composition builder
-description: Build compositions in TypeScript with Composition, node values, typed params and expression helpers.
+description: Build compositions in TypeScript with Composition, node values, typed params, named outputs, shaders and expression helpers.
 ---
 
-`Composition` from `@lumiscia/lumen-shared` builds composition JSON in TypeScript. Node types, params and ports are typed from the generated schema, so a wrong param name, an enum value that doesn't exist, or a scene wired into an image input is a type error.
+`Composition` from `@lumiscia/lumen-shared` builds composition JSON in TypeScript. Node types, params and ports are typed from the composition schema, so a wrong param name, an enum value that doesn't exist, or a mismatch between port kinds is a type error.
 
 ```bash
 npm install @lumiscia/lumen-shared
@@ -19,11 +19,14 @@ import { Composition } from "@lumiscia/lumen-shared";
 const composition = new Composition({
   metadata: { name: "Launch card" },
   renderSettings: { width: 1280, height: 720 },
-  timeline: { fps: 30, durationSeconds: 4 },
+  timeline: { fps: 30, durationFrames: 120 },
+  blendSpace: "srgb",
 });
 ```
 
-`timeline` takes `duration_frames` or `durationSeconds`, which rounds up to whole frames, but not both: passing both is a type error, and a `TypeError` at run time. `renderSettings` takes only `width` and `height`; the render request sets how the video is encoded. Without options, a composition is 1920×1080 at 30 fps and 1 frame long, so always set a duration. Pass every setting to the constructor, since a composition has no setters. To fill the frame with a color, add a `background` node. `toJSON()` always writes the current [`lumenSchemaVersion`](../composition-format#schema-version).
+`timeline` takes `durationFrames` or `durationSeconds` (which rounds up to whole frames), but not both: passing both is a type error and throws a `TypeError` at run time. `toJSON()` writes `timeline.duration_frames` in snake_case and always writes the current [`lumenSchemaVersion`](../composition-format#schema-version) (`"0.7"`).
+
+`blendSpace` is optional and takes `"linear"` (the default) or `"srgb"`. `renderSettings` takes only `width` and `height`; the render request sets how the video is encoded. Without options, a composition is 1920×1080 at 30 fps and 1 frame long, so always set a duration. Pass every setting to the constructor, since a composition has no setters.
 
 ## Build the graph
 
@@ -34,7 +37,7 @@ import { Composition, nodes as n } from "@lumiscia/lumen-shared";
 
 const composition = new Composition({
   renderSettings: { width: 1280, height: 720 },
-  timeline: { fps: 30, durationSeconds: 4 },
+  timeline: { fps: 30, durationFrames: 120 },
 }).addOutput(
   n.raster_multimerge({
     layers: [
@@ -45,9 +48,9 @@ const composition = new Composition({
 );
 ```
 
-A variadic port such as `layers` takes an array. `raster_multimerge` stacks its `layers` in order, so the title draws over the background. A value read by two nodes becomes one node with two readers, so you can keep a value in a variable and use it twice.
+A variadic port such as `layers`, `objects` or `drawings` takes an array. `raster_multimerge` stacks its `layers` in order, so the title draws over the background. A value read by two nodes becomes one node with two readers, so you can keep a value in a variable and reuse it.
 
-Each port takes a `raster` (an image) or a `scene` (3D objects, lights and cameras), and the types follow: a scene value in a `raster` port is a type error, as it is a `connection.wrong_kind` error in [`lumen check`](../open-source/cli#lumen-check). [Connections](../composition-format#connections) lists each node's port names.
+Ports carry five kinds: `raster`, `scene`, `geometry`, `drawing` and `material`. TypeScript checks port kinds at compile time, matching the `connection.wrong_kind` check in [`lumen check`](../open-source/cli#lumen-check). [Connections](../composition-format#connections) lists each node's port names and kinds.
 
 ### Add nodes one at a time
 
@@ -71,7 +74,39 @@ composition.addNode({ type: "media_output", inputs: { source: stack } });
 
 The two styles mix: a node `addNode` returned can be a value's input, and a value can be one of `addNode`'s `inputs`.
 
-`connect(from, to, { toPort })` adds a connection after both nodes exist. It takes nodes or ids, and `toPort` is required. The connection always leaves the `output` port. `inputs` and `connect` throw for a node from another composition.
+`connect(from, to, { toPort })` adds a connection after both nodes exist. `from` is a node or a named output (such as `render.out.depth`), `to` is a node or id, and `toPort` is required. `inputs` and `connect` throw for a node from another composition.
+
+## 2D vector graphics
+
+Build 2D vector graphics by wiring geometry (`shape_2d`, `path_2d`, `text_2d`, `offset_2d`) into styles (`fill_2d`, `stroke_2d`), combining drawings (`merge_2d`, `shadow_2d`, `instance_2d`, `switch_2d`), and rasterizing with `render_2d`:
+
+```ts
+import { Composition, nodes as n } from "@lumiscia/lumen-shared";
+
+const pill = n.shape_2d({
+  geometry_kind: "rectangle",
+  width: 320,
+  height: 96,
+  border_radius: 48,
+  position: [480, 312],
+});
+
+const badge = n.render_2d({
+  drawing: n.merge_2d({
+    drawings: [
+      n.fill_2d({ geometry: pill, paint: "#2563eb" }),
+      n.stroke_2d({ geometry: pill, paint: "#93c5fd", width: 4 }),
+    ],
+  }),
+});
+
+const composition = new Composition({
+  renderSettings: { width: 1280, height: 720 },
+  timeline: { fps: 30, durationFrames: 90 },
+}).addOutput(badge);
+```
+
+Because `pill` is reused in both `fill_2d` and `stroke_2d`, `toJSON()` emits one `shape_2d` node wired into both styles.
 
 ## Animate params
 
@@ -88,7 +123,31 @@ const title = n.text({
 });
 ```
 
-`toJSON()` writes these as `"=progress(0, 1s)"` and `"=tween(vec2(120, 340), vec2(120, 300), 0, 0.6s, 'out_cubic')"`. Every built-in has a helper named in camelCase, such as `keyframes`, `spring` or `textWidth`, and the globals are values such as `frame`, `time` and `width`.
+`toJSON()` writes these as `"=progress(0, 1s)"` and `"=tween(vec2(120, 340), vec2(120, 300), 0, 0.6s, 'out_cubic')"`. Every built-in has a helper named in camelCase, such as `keyframes`, `spring`, `textWidth` (1 to 8 args) and `instanceData`, and the globals are values such as `frame`, `time`, `width`, `instance` and `instanceCount`.
+
+### Smooth keyframes and animated gradients
+
+Pass `ease.smooth` to `keyframes()` for a monotone cubic Hermite spline through keys without overshoot, or use `sampledKeys(sample, { start, end, step })` to sample a TypeScript function directly into a `'smooth'` keyframe track on `frame`:
+
+```ts
+import { lerp, nodes as n, progress, sampledKeys, vec2 } from "@lumiscia/lumen-shared";
+
+const drift = sampledKeys((f) => Math.sin(f / 15) * 0.25, { start: 0, end: 90, step: 6 });
+
+const bg = n.background({
+  paint: {
+    type: "linear_gradient",
+    start: vec2(0, drift),
+    end: [1, 1],
+    stops: [
+      [0, lerp("#0f172a", "#1d4ed8", progress(0, 90))],
+      [1, "#020617"],
+    ],
+  },
+});
+```
+
+Plain-color params (such as `shadow.color`, `glow.tint` and `material_3d.color`) are typed as `ExpressionValue<Color>` and reject gradient objects at compile time.
 
 ### Conditions
 
@@ -154,9 +213,9 @@ composition.addFunction(rise);
 
 Params nested in rich text, such as the fields of a text node's spans and decorations, also take an `Expr`. Type such a value built on its own with `ExpressionInput`, as in `ExpressionInput<TextSpan>`. See [Expressions](../expressions) for the syntax and every built-in, and [Animation](animation) for common patterns.
 
-## 3D scenes
+## 3D scenes and named outputs
 
-Scene nodes are built the same way. A scene input takes scene values, and `render_3d` turns a scene into a raster that composites like any other layer. vec3 params such as `position` and `rotation` take `[x, y, z]` literals. In an expression, write `vec3(x, y, z)`, since a three-number tuple passed to a helper means `rgb(..)`.
+Scene nodes wire `material_3d` into their `material` input, and `render_3d` turns a scene into rasters. Nodes with named outputs expose `.out`, so one `render_3d` can feed both `color` and `depth` (or `normal`, `matte`, `light` and `albedo`) downstream in a single scene walk. In an expression, write `vec3(x, y, z)`, since a three-number tuple passed to a helper means `rgb(..)`.
 
 ```ts title="ring.ts"
 import {
@@ -170,36 +229,78 @@ import {
 } from "@lumiscia/lumen-shared";
 
 const turn = instance.div(instanceCount).mul(6.2832);
+const gold = n.material_3d({ color: "#e6b45a", metallic: 1, roughness: 0.25 });
+
+const rendered = n.render_3d({
+  tone_mapping: "agx",
+  scene: n.merge_3d({
+    rotation: vec3(0, frame.mul(2), 0),
+    objects: [
+      n.instance_3d({
+        count: 12,
+        position: vec3(expr`sin(${turn}) * 2`, 0, expr`cos(${turn}) * 2`),
+        scene: n.shape_3d({ shape: "sphere", scale: [0.3, 0.3, 0.3], material: gold }),
+      }),
+      n.camera_3d({ position: [0, 2.5, 5], look_at: true }),
+    ],
+  }),
+});
 
 const composition = new Composition({
   renderSettings: { width: 1280, height: 720 },
-  timeline: { fps: 30, durationSeconds: 4 },
+  timeline: { fps: 30, durationFrames: 120 },
 }).addOutput(
   n.merge({
     base: n.background({ paint: [18, 22, 32, 255] }),
-    overlay: n.render_3d({
-      tone_mapping: "agx",
-      scene: n.merge_3d({
-        rotation: vec3(0, frame.mul(2), 0),
-        objects: [
-          n.instance_3d({
-            count: 12,
-            position: vec3(expr`sin(${turn}) * 2`, 0, expr`cos(${turn}) * 2`),
-            scene: n.shape_3d({ shape: "sphere", color: "#e6b45a", scale: [0.3, 0.3, 0.3] }),
-          }),
-          n.camera_3d({ position: [0, 2.5, 5], look_at: true }),
-        ],
-      }),
+    overlay: n.lens_blur({
+      source: rendered.out.color,
+      depth: rendered.out.depth,
+      focus: 0.45,
+      radius: 10,
     }),
   }),
 );
 ```
 
-`instance` and `instanceCount` are only valid in an `instance_3d`'s `position`, `rotation` and `scale`. The [3D guide](3d) covers cameras, lights, materials, glTF models and the rest.
+`instance` and `instanceCount` are valid in `instance_3d`'s per-copy params (`position`, `rotation`, `scale`, `tint`) and `instance_2d`'s per-copy params (`position`, `scale`, `rotation`, `anchor`, `opacity`, `tint`). The [3D guide](3d) covers cameras, materials, extrusion, particles, glTF models and object mattes.
+
+## WGSL shaders
+
+`wgslShader({ name?, shader, uniforms? })` defines a typed [`wgsl_shader`](../nodes/processing/wgsl-shader) helper. Call `.node(values, inputs)` with typed uniform values as the first argument and optional `{ source, camera }` inputs as the second. When `name` is set, calling `.node(...)` registers the shader in the composition's top-level `shaders` table on `toJSON()` and references it as `"shader:<name>"`:
+
+```ts
+import { Composition, nodes as n, progress, wgslShader } from "@lumiscia/lumen-shared";
+
+const vignette = wgslShader({
+  name: "vignette",
+  uniforms: { strength: "f32" },
+  shader: `
+    @compute @workgroup_size(8, 8)
+    fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+      let size = vec2<u32>(lumen.resolution);
+      if (id.x >= size.x || id.y >= size.y) { return; }
+      let uv = (vec2<f32>(id.xy) + 0.5) / lumen.resolution - 0.5;
+      let c = textureLoad(input0, vec2<i32>(id.xy), 0);
+      let k = clamp(1.0 - dot(uv, uv) * uniforms.strength, 0.0, 1.0);
+      textureStore(output, vec2<i32>(id.xy), vec4<f32>(c.rgb * k, c.a));
+    }
+  `,
+});
+
+const composition = new Composition({
+  renderSettings: { width: 1280, height: 720 },
+  timeline: { fps: 30, durationFrames: 90 },
+}).addOutput(
+  vignette.node(
+    { strength: progress(0, 90).mul(1.8) },
+    { source: [n.background({ paint: "#334155" })] },
+  ),
+);
+```
 
 ## Reuse a template
 
-`defineComposition()` builds a template that `clip` nodes play. `build` returns the node the template outputs, as a node value or a node it added, and the builder adds the template's `media_output`. Props declared with `prop.string()`, `prop.number()`, `prop.color()`, `prop.vec2()` or `prop.vec3()` arrive in `build` as typed expressions.
+`defineComposition()` builds a template that `clip` nodes play. `build` returns the node the template outputs, as a node value or a node it added, and the builder adds the template's `media_output`. When `build` returns a `scene` node, `defineComposition()` infers a scene template so `template.clip(...)` wires into `merge_3d` or `render_3d`. Props declared with `prop.string()`, `prop.number()`, `prop.color()`, `prop.vec2()` or `prop.vec3()` arrive in `build` as typed expressions.
 
 ```ts
 import { Composition, defineComposition, nodes as n, prop } from "@lumiscia/lumen-shared";
@@ -214,7 +315,7 @@ const lowerThird = defineComposition({
 
 const composition = new Composition({
   renderSettings: { width: 1280, height: 720 },
-  timeline: { fps: 30, durationSeconds: 4 },
+  timeline: { fps: 30, durationFrames: 120 },
 }).addOutput(
   n.raster_multimerge({
     layers: [
@@ -229,7 +330,7 @@ const composition = new Composition({
 );
 ```
 
-Adding a clip registers its template in `compositions`. A clip draws at the template's size from the top-left corner of the canvas, so the `transform` moves it into place. `clip()` also takes `duration`, `offset`, `speed` and `end`; see [Templates](../composition-format#templates).
+Adding a clip registers its template in `compositions`. A raster clip draws at the template's size from the top-left corner of the canvas, so the `transform` moves it into place. `clip()` also takes `duration`, `offset`, `speed` and `end`; see [Templates](../composition-format#templates).
 
 ## Add audio
 
@@ -247,7 +348,11 @@ composition.addAudioTrack({ id: "music", gain: 0.8 }).addAudio({
 });
 ```
 
-`source` is the name the host resolves to an audio file, such as a path, a `media` alias or an `asset:<id>`. `trackId` defaults to `main`, a track that isn't declared yet becomes a plain track, and clips may overlap. To set a track's `name`, `muted`, `solo` or `gain`, call `addAudioTrack()` before the track's first clip. Clips take a `gain` too. Times are written to the JSON as whole milliseconds.
+`source` is the name the host resolves to an audio file, such as a path, a `media` alias or an `asset:<id>`. Times are written to the JSON as whole milliseconds. Clips take a `gain` too.
+
+- `trackId` defaults to `main`. A track that isn't declared yet becomes a plain track.
+- To set a track's `name`, `muted`, `solo` or `gain`, call `addAudioTrack()` before the track's first clip.
+- Clips may overlap.
 
 `gain` takes a number or an `Expr<number>`, evaluated in the composition's time, so music can duck under a voice-over:
 

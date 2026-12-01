@@ -107,17 +107,17 @@ The inline 1D LUT moved from `lut_source` to `lut`, and its scale is 0 to 1. Div
 
 ### Linear-light compositing
 
-Every raster is now linear light with premultiplied alpha, in half floats. JSON colours, images and video are decoded from sRGB on the way in and encoded back on the way out, so a single image passed straight through, and a JSON colour on its own, render exactly as before. Wherever colours mix, the output changes:
+Every raster is now linear light with premultiplied alpha, in half floats. JSON colors, images and video are decoded from sRGB on the way in and encoded back on the way out, so a single image passed straight through, and a JSON color on its own, render exactly as before. Wherever colors mix, the output changes:
 
 - Fades, merges, masks, blurs, glow, shadows, motion blur, and the antialiased edges of shapes and text mix light, not sRGB codes. 50% white over black is code 188, not 128, and a blurred black-to-white edge is brighter.
 - Small dark text on a light background looks lighter, and light text on dark looks bolder.
 - Video and JPEG output composite over black in linear light, so half-covered red is code 188, not 128.
-- 8-bit output is dithered, so smooth gradients lose their banding. Flat areas and JSON colours keep their exact codes.
+- 8-bit output is dithered, so smooth gradients lose their banding. Flat areas and JSON colors keep their exact codes.
 - Non-normal blend modes (`multiply`, `screen`, `overlay` and the rest), `levels`, `hue_saturation`, the `color_grade` LUT, `exposure`'s contrast and offset, `displacement_map` and `fractal_noise` still work on sRGB-encoded values, so they look as they did. `exposure` itself multiplies linear light.
 
 Retune opacities, blur radii and font weights where the new look matters.
 
-A [`wgsl_shader`](nodes/processing/wgsl-shader) gets linear, premultiplied inputs, and values above 1 are kept. Any storage texture it declares must be `texture_storage_2d<rgba16float, write>`; `rgba8unorm` fails. Colour uniforms arrive linear and premultiplied. A formula written for sRGB codes converts with the prelude's `lumen_linear_to_srgb` and `lumen_srgb_to_linear`:
+A [`wgsl_shader`](nodes/processing/wgsl-shader) gets linear, premultiplied inputs, and values above 1 are kept. Any storage texture it declares must be `texture_storage_2d<rgba16float, write>`; `rgba8unorm` fails. Color uniforms arrive linear and premultiplied. A formula written for sRGB codes converts with the prelude's `lumen_linear_to_srgb` and `lumen_srgb_to_linear`:
 
 <Tabs items={["0.5", "0.6"]}>
 <Tab value="0.5">
@@ -141,9 +141,9 @@ textureStore(output, vec2<i32>(id.xy), vec4<f32>(lumen_srgb_to_linear(curved) * 
 </Tab>
 </Tabs>
 
-### Media colour
+### Media color
 
-- Images follow their embedded ICC profiles, so a Display P3 or Adobe RGB photo shows its real colours instead of dull or washed-out ones. 16-bit PNG and TIFF keep their depth.
+- Images follow their embedded ICC profiles, so a Display P3 or Adobe RGB photo shows its real colors instead of dull or washed-out ones. 16-bit PNG and TIFF keep their depth.
 - BT.2020 and Display P3 video converts to BT.709, and PQ and HLG (HDR) video is tone-mapped to SDR, instead of being shown as if it were BT.709.
 
 ### Errors
@@ -391,7 +391,7 @@ const { check } = await loadLumenBindings();
 </Tabs>
 
 - Playback pauses while any source the composition needs, audio included, is loading. To start without that pause, await `preview.whenReady()` before `play()`.
-- The preview composites in linear light and follows images' colour profiles, as renders do.
+- The preview composites in linear light and follows images' color profiles, as renders do.
 
 See [React](sdks/react), [Svelte](sdks/svelte) or [Browser](sdks/browser).
 

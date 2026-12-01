@@ -60,15 +60,19 @@ House style for docs prose. When in doubt, cut.
 - In examples, read the key from `LUMISCIA_API_KEY` and set `baseUrl` to `https://api.lumiscia.com/v1`.
 - Examples must run. Verify APIs, options, routes, prices, and limits against the source repositories; never invent them.
 - Keep hedges that carry meaning (security, limits, beta caveats). Cut the ones that don't.
+- Describe what users can observe or control. Leave out engine internals such as shader math, tiling, GPU or CPU placement, caching, and internal types.
+- Keep version history ("renamed from", "no longer", "replaces X from 0.6") in upgrade guides, not reference pages.
+- Use American spelling: color, center, gray, meters.
 
 ## Glossary
 
 - **Lumiscia**: the hosted rendering API and platform at `api.lumiscia.com`, with workspaces, API keys, media storage and GPU render workers.
 - **Lumen**: the open-source rendering engine, developed in the `lumen-oss` repository and published as `@lumiscia/lumen-*` packages on npm.
-- **`@lumiscia/lumen-sdk`**: the TypeScript SDK for the API. Its client class is `Lumen`, with Node and Cloudflare entry points.
+- **`@lumiscia/lumen-sdk`**: the TypeScript SDK for the API. Its client class is `Lumen`. One entry point serves Node.js and Cloudflare Workers.
 - **Composition**: the JSON document describing a video: timeline, render settings, nodes and the connections between them. It is the input to a render.
 - **Render / render job**: a request to render a composition, submitted to the API and processed by a GPU render worker.
 - **Node**: a single operation in a composition graph, such as a source, processing, compositing, vector or output node.
+- **Drawable**: one styled shape in a 2D vector `drawing`, such as the output of a `fill_2d` or `stroke_2d`. `render_2d` rasterizes a drawing's drawables in order.
 - **Manifest alias**: a key in a render request's top-level `media` manifest. The manifest maps each alias to a Lumen media id (`lumen:<media_id>`). Composition nodes reference media by alias, or name an upload directly as `asset:<id>` with no manifest entry.
 - **Workspace**: the account that owns renders, API keys, media and balance.
 - **Artifact**: the rendered output file produced by a render.

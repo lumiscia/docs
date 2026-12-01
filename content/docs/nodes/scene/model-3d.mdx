@@ -1,23 +1,33 @@
 ---
 title: Model 3D
-description: A glTF model with its materials, skins, morph targets and animation clips.
+description: A glTF model with its materials, variants, skins, morph targets and animation clips.
 ---
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`model_3d` draws the default scene of a binary glTF (`.glb`) file, with its materials, and can play one of its animation clips. `source` names the file; it must hold its buffers and images inside it. `position`, `rotation` and `scale` place the model like any other scene node. glTF is in metres, but many models are built at other scales, so set `scale` to fit.
+`model_3d` draws the default scene of a binary glTF (`.glb`) file, with its materials, and can play one of its animation clips. `source` names the file; it must hold its buffers and images inside it. `position`, `rotation` and `scale` place the model like any other scene node. glTF is in meters, but many models are built at other scales, so set `scale` to fit. Set `matte` to assign the model's visible coverage to a named matte in [`render_3d`](render-3d).
 
 ## Animation
 
 `animation` names the clip to play, by its name or else its index. Empty plays none. The clip is at `time × animation_speed + animation_offset` seconds, so a negative `animation_speed` plays it backwards. `animation_loop`, on by default, plays the clip again from its start once it ends; off, the model holds the clip's last pose.
 
-A clip, material or camera the model lacks fails the render with `render.node_evaluation`, and the message lists the names it has. `modelInfo` in `@lumiscia/lumen-bindings` lists a model's animations, materials and cameras ahead of time.
+A clip, material or camera the model lacks fails the render with `render.node_evaluation`, and the message lists the names it has. The `modelInfo` method on the bindings that `loadLumenBindings()` returns lists a model's animations, materials and cameras ahead of time (see the [browser SDK](../../sdks/browser)). A host that takes uploads lists them in the upload's `metadata`.
 
 A model that plays no clip, or plays one at `animation_speed` 0, is drawn once and kept across frames like a still shape. So is a model whose clip doesn't loop, once the clip has ended.
 
+## Variants and material override
+
+`variant` selects a `KHR_materials_variants` variant by name, switching primitives to that variant's materials (for example, another fabric on the same product). Empty uses the file's default materials. A variant name the model lacks falls back to the defaults with a `scene.model_variant_unknown` warning listing the variants it has.
+
+Wiring a [`material_3d`](material-3d) into `material` shades every primitive in place of the file's materials, so you can draw a model unlit, tinted or as a shadow catcher. If the wired `material_3d` has a `texture`, it maps through the model's first texture coordinates.
+
+Turn on `material_keep_color` to keep each file material's base color, base color texture, vertex colors and alpha mode (unless the wired material blends or masks), multiplied by the wired material's `opacity` and `texture`. Lighting, shadow flags and `emissive` come from the wired material. Surfaces named by `texture_material` still show the `texture` input, and the model's own `cast_shadows` and `receive_shadows` still disable shadows regardless of what the wired material sets.
+
 ## A raster on a material
 
-A raster wired into `texture` replaces the material that `texture_material` names, shown unlit with its colours as in 2D. That puts a video on a screen, a poster on a wall or a label on a product.
+A raster wired into `texture` replaces the material that `texture_material` names, shown unlit with its colors as in 2D. That puts a video on a screen, a poster on a wall or a label on a product.
+
+Wiring a `scene` into `projector` alongside `texture` projects the raster onto those surfaces from that scene's camera instead of using texture coordinates, as [`material_3d`](material-3d)'s `projector` does. Faces turned away from the projector, points outside its view and, while `projector_occlusion` is true, points hidden behind shadow-casting surfaces show white.
 
 ## The model's own lights and camera
 
@@ -27,7 +37,7 @@ A raster wired into `texture` replaces the material that `texture_material` name
 
 ## What is read
 
-The node reads triangle meshes with normals, two sets of texture coordinates and vertex colours; metallic-roughness materials with their base colour, metallic-roughness, normal, emissive and occlusion maps, alpha modes, `KHR_texture_transform`, `KHR_materials_unlit` and `KHR_materials_emissive_strength`; skins; morph targets; and clips of node transforms and morph weights. Draco meshes, meshopt buffers, and KTX2 (Basis Universal) and WebP textures are read too. The Lumen CLI and `lumen-server` read all four compressions. The browser preview's default build reads Draco, meshopt and WebP but not KTX2, and its [2D-only build](../../sdks/browser#2d-only-build) has no 3D.
+The node reads triangle meshes with normals, two sets of texture coordinates and vertex colors; metallic-roughness materials with their base color, metallic-roughness, normal, emissive and occlusion maps, alpha modes, `KHR_texture_transform`, `KHR_materials_unlit`, `KHR_materials_emissive_strength`, `KHR_materials_sheen` and `KHR_materials_variants`; skins; morph targets; and clips of node transforms and morph weights. Draco meshes, meshopt buffers, and KTX2 (Basis Universal) and WebP textures are read too. The Lumen CLI and `lumen-server` read all four compressions. The browser preview's default build reads Draco, meshopt and WebP but not KTX2, and its [2D-only build](../../sdks/browser#2d-only-build) has no 3D.
 
 Points, lines, and triangle strips and fans are left out, with a `scene.model_primitives_skipped` warning. A `.gltf` JSON file, a file that refers to data outside itself, and a model that requires an extension Lumen doesn't read fail with `media.unsupported`. A model past a size limit fails with `media.too_large`.
 

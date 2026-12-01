@@ -1,0 +1,75 @@
+---
+title: Extrude 3D
+description: Extrudes 2D geometry into a bevelled 3D solid.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`extrude_3d` extrudes a 2D `geometry` wired into `geometry`, from [`path_2d`](../vector/path-2d), [`shape_2d`](../vector/shape-2d) or [`text_2d`](../vector/text-2d), into a 3D solid with a front cap facing +Z, a back cap facing -Z and side walls. An [`offset_2d`](../vector/offset-2d) in the geometry is not supported yet and fails the render.
+
+## Coordinates and scale
+
+The geometry's pixel coordinates, after its own `position`, `scale`, `rotation` and `anchor`, become world X and Y at `units_per_pixel` world units per pixel (0.01 by default, so 100 pixels spans 1 world unit). Y is flipped because 2D Y points down and 3D Y points up. Setting `units_per_pixel` to 0 draws nothing.
+
+Pixel `(0, 0)` is the local origin that `position`, `rotation` and `scale` move and turn the solid around, and nothing re-centers the outline onto it. A `shape_2d` at `[0, 0]` sits to the right of and below the origin, so set the geometry's `position` or `anchor` when you want the solid centered.
+
+## Depth, bevels and materials
+
+`depth` sets the thickness along Z in world units, centered on Z = 0 before placement, so the front cap sits at `+depth / 2`. `0` draws a flat cap. `bevel_size` rounds off the front and back edges in world units up to half of `depth` (0 disables bevels). The outer silhouette keeps its full size where the side walls meet the bevel. `bevel_segments` sets the steps of the quarter-round profile from 0 to 16, where 1 is a flat 45° chamfer. Where an outline is too thin or tightly curved, it receives the widest bevel that fits.
+
+With no material wired, the solid is lit, single-sided and white. Wire a [`material_3d`](material-3d) into `material` for the whole solid, and optionally wire a second `material_3d` into `side_material` to shade the side walls and bevel separately. The front and back caps use `material`. A material with a `texture` fails the render unless you also wire a `projector` into that `material_3d`. Set `matte` to assign the solid's visible coverage to a named matte in [`render_3d`](render-3d).
+
+## Outlines and limits
+
+Outlines fill by the nonzero rule, so holes stay open regardless of winding and overlapping subpaths join; open subpaths close with a straight segment.
+
+A solid accepts at most 256 contours and 16,384 outline points (4,096 with a bevel). Exceeding either limit is a render error. Animating placement, materials or an unbevelled `depth` costs no more than animating a [`shape_3d`](shape-3d).
+
+<NodeReference type="extrude_3d" />
+
+## Example
+
+A centered rounded rectangle extruded with a chamfered bevel and separate face and side materials:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "shape_2d",
+      "params": {
+        "geometry_kind": "rectangle",
+        "width": 200,
+        "height": 120,
+        "border_radius": 24,
+        "position": [-100, -60]
+      }
+    },
+    { "id": 2, "type": "material_3d", "params": { "color": "#f2efe8", "roughness": 0.4 } },
+    {
+      "id": 3,
+      "type": "material_3d",
+      "params": { "color": "#e6b45a", "metallic": 1, "roughness": 0.25 }
+    },
+    {
+      "id": 4,
+      "type": "extrude_3d",
+      "params": {
+        "depth": 0.35,
+        "bevel_size": 0.04,
+        "bevel_segments": 4,
+        "rotation": [-18, 25, 0]
+      }
+    },
+    { "id": 5, "type": "render_3d" },
+    { "id": 6, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 4, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 4, "to_port": "material" },
+    { "from_node": 3, "to_node": 4, "to_port": "side_material" },
+    { "from_node": 4, "to_node": 5, "to_port": "scene" },
+    { "from_node": 5, "to_node": 6, "to_port": "source" }
+  ]
+}
+```

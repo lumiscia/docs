@@ -1,0 +1,79 @@
+---
+title: Instance 2D
+description: Draws a 2D drawing many times using expressions, data lists, or literal copies.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`instance_2d` draws its input `drawing` multiple times in index order (first lowest), placing each copy in the drawing's own pixels, strokes and shadows included. A copy's `scale` also scales the softness and spread of any shadows inside it.
+
+## Procedural mode
+
+In procedural mode, `count` sets how many copies to draw (`0` to `100000`, `0` draws nothing). `count` accepts an [expression](../../expressions) evaluated once per frame, floored and clamped to `0..100000`; it can read `frame` and canvas globals, but not `instance` or `data`.
+
+`position`, `scale`, `rotation`, `anchor`, `opacity`, and `tint` are evaluated once per copy and can read:
+
+- `instance`: zero-based index of the current copy.
+- `instance_count`: the evaluated `count` for the current frame.
+- `instance_data('name')`: the numeric value at index `instance` from `data[name]`. The argument must be a string literal. An unknown name fails `check`, and reading past the end of a list fails the render.
+
+`data` maps identifier names to arrays of up to 100,000 literal numbers. `tint` is a plain solid color (gradients are rejected) that multiplies every fill and stroke paint in the copy, including gradients; its alpha is ignored, shadows keep their own color, and nested tints and opacities multiply.
+
+## Literal copies mode
+
+Set `copies` to an array of up to 100,000 literal objects (`{ position, scale, rotation, anchor, opacity, tint }`) to place copies by hand without expressions. Omitted fields take the defaults of the matching params. When `copies` is non-empty, setting `count`, `position`, `scale`, `rotation`, `anchor`, `opacity`, `tint`, or `data` fails `check`.
+
+## Nesting and limits
+
+- `instance_2d` nodes can nest up to 8 deep, multiplying their copy counts. Each node's expressions read its own `instance`, `instance_count`, and `data`.
+- A drawing can hold at most 16,384 total drawables counting all copies; exceeding this limit fails the render.
+- When `instance_2d` params do not read frame state and its input drawing is static, the node is static across frames.
+
+<NodeReference type="instance_2d" />
+
+## Examples
+
+### Data-driven bar chart
+
+Bars along a baseline at `y = 620`, scaling upward by values from `data` and entering one every two frames:
+
+```json
+{
+  "nodes": [
+    { "id": 1, "type": "shape_2d", "params": { "width": 24, "height": 1 } },
+    { "id": 2, "type": "fill_2d", "params": { "paint": "#d9480f" } },
+    {
+      "id": 3,
+      "type": "instance_2d",
+      "params": {
+        "count": "=min(floor(frame / 2) + 1, 5)",
+        "data": { "height": [180, 260, 140, 320, 210] },
+        "position": "=vec2(480 + instance * 40, 620)",
+        "scale": "=vec2(1, -instance_data('height'))"
+      }
+    },
+    { "id": 4, "type": "render_2d" },
+    { "id": 5, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 2, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 3, "to_port": "drawing" },
+    { "from_node": 3, "to_node": 4, "to_port": "drawing" },
+    { "from_node": 4, "to_node": 5, "to_port": "source" }
+  ]
+}
+```
+
+### Literal copies
+
+Placing two copies directly with `copies` (without setting `count` or other procedural params):
+
+```json
+{
+  "id": 3,
+  "type": "instance_2d",
+  "params": {
+    "copies": [{ "position": [0, 0] }, { "position": [80, 0], "rotation": 45, "tint": "#ff8040" }]
+  }
+}
+```

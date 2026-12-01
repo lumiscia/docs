@@ -1,0 +1,31 @@
+---
+title: Corner Pin
+description: Pins a raster's four corners to four points on the canvas with perspective.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`corner_pin` maps the four corners of `source` to `top_left`, `top_right`, `bottom_right` and `bottom_left` in canvas pixels, applying perspective across the quad and leaving everything outside transparent. The corners default to a 100-pixel square at the top left, so set all four.
+
+For upright placement, the corners run clockwise on screen starting at `top_left`. Running them counterclockwise mirrors the source. The four corners must form a convex quad with positive area on every frame: corners that cross, bend inward or lie on a line fail the render.
+
+Quad edges are antialiased, and with `sampling: "linear"` the far end of a steep pin stays clean. Animate corners with `motion_blur` (0 to 360 shutter degrees, centered on the frame) to smear their motion.
+
+<NodeReference type="corner_pin" />
+
+## Example
+
+Pin a layer onto a tilted screen in a plate:
+
+```json
+{
+  "id": 1,
+  "type": "corner_pin",
+  "params": {
+    "top_left": [412, 210],
+    "top_right": [905, 262],
+    "bottom_right": [893, 540],
+    "bottom_left": [405, 498]
+  }
+}
+```

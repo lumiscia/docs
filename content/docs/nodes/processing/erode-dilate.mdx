@@ -1,0 +1,30 @@
+---
+title: Erode Dilate
+description: Grows or shrinks the opaque region of a raster.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`erode_dilate` grows (positive `radius`) or shrinks (negative `radius`) the opaque region of `source`. Use it to choke a [`chroma_key`](chroma-key) edge, widen a matte or outline rasterized graphics.
+
+A pixel counts as part of the shape when its alpha is at least 0.5. A positive `radius` extends the shape outward in the color of its nearest edge pixel, so it composites without dark fringes. It also widens the output by `radius`. A negative `radius` makes every pixel within that distance of transparency transparent. The remaining pixels keep their color and the output keeps the source's area.
+
+`shape` chooses `round` or `square` corners, and `softness` feathers the moved edge over that width in pixels. Setting both `radius` and `softness` to 0 leaves the raster unchanged.
+
+<NodeReference type="erode_dilate" />
+
+## Example
+
+Shrink a keyed matte inward by 2 pixels with a 1-pixel feather:
+
+```json
+{
+  "id": 1,
+  "type": "erode_dilate",
+  "params": {
+    "radius": -2,
+    "shape": "round",
+    "softness": 1
+  }
+}
+```

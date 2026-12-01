@@ -1,0 +1,44 @@
+---
+title: Channels
+description: Builds each RGBA channel from channels or luma of source, an optional other raster, 0 or 1.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`channels` builds each output channel (`red`, `green`, `blue`, `alpha`) from a channel of `source`, a channel of the optional `other` input, the luma of either, `zero` or `one`. Use it to drive a layer's alpha from another raster's luminance, extract a single channel from a [`render_3d`](../scene/render-3d) `matte` output, or swizzle color channels.
+
+The output covers the area of `source`. `other` is sampled at the same canvas pixels and reads as transparent outside its own area. Choosing any `other_*` option when nothing is connected to `other` is an error.
+
+The four channel selectors are literal values and do not accept expressions.
+
+<NodeReference type="channels" />
+
+## Example
+
+Use another raster's luma as the alpha channel of `source`:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "media_in",
+      "params": { "source": "clip.mp4", "kind": "video" }
+    },
+    { "id": 2, "type": "fractal_noise", "params": { "scale": 120 } },
+    {
+      "id": 3,
+      "type": "channels",
+      "params": {
+        "alpha": "other_luma"
+      }
+    },
+    { "id": 4, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 3, "to_port": "source" },
+    { "from_node": 2, "to_node": 3, "to_port": "other" },
+    { "from_node": 3, "to_node": 4, "to_port": "source" }
+  ]
+}
+```

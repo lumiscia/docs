@@ -1,0 +1,42 @@
+---
+title: Switch 2D
+description: Routes one 2D drawing from a list by index.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`switch_2d` routes the input at zero-based `selected_layer` from `drawings` to its output. An out-of-range index draws nothing, and unselected branches are not evaluated.
+
+Animate `selected_layer` with an [expression](../../expressions) to cycle between hand-drawn variants or state frames inside a single [`render_2d`](render-2d). Because `switch_2d` takes `drawing` ports, wire [`fill_2d`](fill-2d) or [`stroke_2d`](stroke-2d) after each geometry variant when switching between outlines.
+
+<NodeReference type="switch_2d" />
+
+## Example
+
+Three stroked path variants cycling every 4 frames:
+
+```json
+{
+  "nodes": [
+    { "id": 1, "type": "path_2d", "params": { "data": "M 100 360 L 640 400 L 1180 360" } },
+    { "id": 2, "type": "path_2d", "params": { "data": "M 100 368 L 640 388 L 1180 372" } },
+    { "id": 3, "type": "path_2d", "params": { "data": "M 100 354 L 640 408 L 1180 358" } },
+    { "id": 4, "type": "stroke_2d", "params": { "paint": "#ffffff", "width": 4 } },
+    { "id": 5, "type": "stroke_2d", "params": { "paint": "#ffffff", "width": 4 } },
+    { "id": 6, "type": "stroke_2d", "params": { "paint": "#ffffff", "width": 4 } },
+    { "id": 7, "type": "switch_2d", "params": { "selected_layer": "=mod(floor(frame / 4), 3)" } },
+    { "id": 8, "type": "render_2d" },
+    { "id": 9, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 4, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 5, "to_port": "geometry" },
+    { "from_node": 3, "to_node": 6, "to_port": "geometry" },
+    { "from_node": 4, "to_node": 7, "to_port": "drawings" },
+    { "from_node": 5, "to_node": 7, "to_port": "drawings" },
+    { "from_node": 6, "to_node": 7, "to_port": "drawings" },
+    { "from_node": 7, "to_node": 8, "to_port": "drawing" },
+    { "from_node": 8, "to_node": 9, "to_port": "source" }
+  ]
+}
+```

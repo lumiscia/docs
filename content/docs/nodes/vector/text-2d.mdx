@@ -1,0 +1,64 @@
+---
+title: Text 2D
+description: Outlines shaped text glyphs as 2D geometry.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`text_2d` produces unpainted 2D `geometry` from the outlines of shaped text glyphs. One `text_2d` can feed several styling nodes, as in the example below.
+
+## Shaping and fill rules
+
+`text_2d` shapes text the same way as a raster [`text`](../source/text) node with the same font, size, `font_features`, kerning, ligatures, fallback, and wrapping. `alignment_horizontal` anchors the box's left edge, center, or right edge at `position` (`justify` anchors left), and `alignment_vertical` anchors `top`, `middle`, `bottom`, or the first line's `baseline` at `position`. The `text_width(node(id))` and `text_height(node(id))` [expression](../../expressions) functions measure `text_2d` as well as `text`.
+
+Outlines fill using the nonzero rule, as fonts expect, so overlapping contours in variable fonts and overlapping glyphs fill as one shape. A [`stroke_2d`](stroke-2d) follows only the outer edge and measures trim and dash along each contour.
+
+## Performance and limits
+
+Glyphs reshape and outline again only when the text, font, or layout changes, not when transforms or styles animate. `text_2d` suits titles and short lines; for moving paragraphs, rich spans, decorations, or per-glyph `glyph_*` animations, use [`text`](../source/text), which draws from cached glyph images.
+
+- A node outlines at most the host glyph limit (default 16,384) and at most 4,096 commands per glyph; exceeding either fails the render.
+- Whitespace has no outline. Color and bitmap glyphs, such as emoji, have no outlines and are omitted with a `font.no_outlines` warning.
+- Text with more than 8,192 outline points is drawn in pieces, one glyph at a time. Overlapping glyphs then show through translucent paints and shadows.
+
+<NodeReference type="text_2d" />
+
+## Example
+
+One `text_2d` feeding an expanded offset backing, a white fill, and a dark stroke:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "text_2d",
+      "params": {
+        "content": "Lumen",
+        "font_size": 240,
+        "position": [640, 360],
+        "alignment_horizontal": "center",
+        "alignment_vertical": "middle"
+      }
+    },
+    { "id": 2, "type": "offset_2d", "params": { "offset": 12 } },
+    { "id": 3, "type": "fill_2d", "params": { "paint": "#ee5b24" } },
+    { "id": 4, "type": "fill_2d", "params": { "paint": "#ffffff" } },
+    { "id": 5, "type": "stroke_2d", "params": { "paint": "#111111", "width": 4 } },
+    { "id": 6, "type": "merge_2d" },
+    { "id": 7, "type": "render_2d" },
+    { "id": 8, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 2, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 3, "to_port": "geometry" },
+    { "from_node": 1, "to_node": 4, "to_port": "geometry" },
+    { "from_node": 1, "to_node": 5, "to_port": "geometry" },
+    { "from_node": 3, "to_node": 6, "to_port": "drawings" },
+    { "from_node": 4, "to_node": 6, "to_port": "drawings" },
+    { "from_node": 5, "to_node": 6, "to_port": "drawings" },
+    { "from_node": 6, "to_node": 7, "to_port": "drawing" },
+    { "from_node": 7, "to_node": 8, "to_port": "source" }
+  ]
+}
+```

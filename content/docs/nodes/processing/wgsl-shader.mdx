@@ -1,21 +1,80 @@
 ---
 title: WGSL Shader
-description: Runs a custom WGSL compute shader over one or more rasters.
+description: Runs a custom WGSL compute shader over zero or more rasters.
 ---
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`wgsl_shader` runs your own WGSL compute shader over the rasters connected to `source`. Use it for effects the built-in nodes don't cover, such as rearranging channels.
+`wgsl_shader` runs your own WGSL compute shader over zero or more rasters connected to `source` (up to 16). Use it for custom image effects or generator shaders the built-in nodes do not cover.
+
+`source` is optional. With no `source` connected, the shader runs over the full composition canvas and `input0` reads as transparent, so you can generate procedural patterns directly without a dummy input.
+
+The optional `camera` input takes a `scene` port (such as a [`camera_3d`](../scene/camera-3d) or a scene branch containing one) and populates `lumen.view`, `lumen.projection` and `lumen.camera_position` in the prelude.
 
 <NodeReference type="wgsl_shader" />
 
+## Prelude and bindings
+
+The engine prepends a prelude that declares the following bindings and globals:
+
+- `input0`, `input1`, `input2`, and so on in connection order for the rasters connected to `source` (16 at most)
+- `output`: the destination storage texture, `texture_storage_2d<rgba16float, write>` (any storage texture you declare must use the same format)
+- `input_sampler`: a linear sampler
+- `lumen`: frame and camera globals containing `resolution`, `render_scale`, `time`, `frame`, and (from the optional `camera` input) `view`, `projection` and `camera_position`
+
+Declare your own uniform struct at `@group(0) @binding(1)`. The entry point must be `cs_main` with `@workgroup_size(8, 8, 1)`.
+
+## Uniforms and arrays
+
+`uniforms` sets fields of your uniform struct by name; unset fields default to zero. Fields accept numbers, 2-to-4 component vectors, expressions, and hex colors (`#rrggbb` or `#rrggbbaa`) for `vec3<f32>` and `vec4<f32>` fields. Integer uniforms tolerate floating-point rounding error near whole numbers.
+
+Fixed-size array fields take a list of at most `N` values, with omitted elements zero-filled. Because WGSL uniform layout requires a 16-byte array element stride, scalar and `vec2` arrays are rejected; pack scalars into `vec4` instead. Use `array<vec3<f32>, N>` or `array<vec4<f32>, N>` (and the `i32` and `u32` equivalents `vec3<i32>`, `vec3<u32>`, `vec4<i32>` and `vec4<u32>` in `@lumiscia/lumen-shared`).
+
+## Shared shaders and builder helper
+
+You can store reusable WGSL sources in the composition's top-level `shaders` object under an identifier matching `^[A-Za-z_][A-Za-z0-9_]*$`, then reference them from `shader` as `"shader:<name>"` in the root composition and in every template. Expressions can select between named shaders, for example `=if(frame < 120, 'shader:grain', 'shader:halftone')`. Each named shader and each distinct inline source compiles once at load.
+
+In TypeScript with `@lumiscia/lumen-shared` (or `@lumiscia/lumen-sdk`), define a reusable shader with `wgslShader({ name, shader, uniforms })` and build nodes with `.node(values, inputs)`:
+
+```ts
+import { Composition, wgslShader } from "@lumiscia/lumen-shared";
+
+const plasma = wgslShader({
+  name: "plasma",
+  shader: `
+    @compute @workgroup_size(8, 8, 1)
+    fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
+      let size = textureDimensions(output);
+      if (id.x >= size.x || id.y >= size.y) { return; }
+      let uv = vec2<f32>(id.xy) / vec2<f32>(lumen.resolution);
+      let v = 0.5 + 0.5 * sin(uv.x * 8.0 + lumen.time * 2.0);
+      textureStore(output, vec2<i32>(id.xy), vec4<f32>(v, uv.y, 1.0 - v, 1.0));
+    }
+  `,
+});
+
+const composition = new Composition({
+  renderSettings: { width: 1280, height: 720 },
+  timeline: { fps: 30, durationFrames: 90 },
+}).addOutput(plasma.node());
+```
+
+When `name` is set, `.node(values, inputs)` writes `"shader:<name>"` on the node and registers the source once in top-level `shaders` on `toJSON()`. Pass uniform values in the first argument and wire `source` or `camera` through the second `inputs` argument (for example `myShader.node({ amount: progress(0, 30) }, { source: [layer] })`). Do not spread params into `nodes.wgsl_shader`, which drops the named registration. See [Composition builder](../../guides/composition-builder) for more on the TypeScript API.
+
+## Color space
+
+Every input, the `output` texture and every color uniform use the composition's `blend_space` (`linear` by default, or `srgb`), with premultiplied alpha. Numbers and non-color vectors arrive as written. Values above 1 are preserved; the engine clamps output alpha to 0 to 1 and turns NaN into 0.
+
+The prelude exposes `LUMEN_SRGB_WORKING` and conversion helpers so one shader can behave predictably in either `blend_space`:
+
+- `lumen_working_to_srgb` and `lumen_srgb_to_working`
+- `lumen_working_to_linear` and `lumen_linear_to_working`
+- `lumen_premultiplied_working_to_linear` and `lumen_premultiplied_linear_to_working`
+- `lumen_srgb_to_linear` and `lumen_linear_to_srgb` (each takes and returns `vec3<f32>`)
+
 ## Example
 
-The engine appends a prelude that binds the first input as `input0`, later inputs as `input1`, `input2` and so on in connection order (16 inputs at most), the output texture as `output`, a linear sampler as `input_sampler`, and frame globals as `lumen` (`resolution`, `time` and `frame`). Declare your own uniform struct at `@group(0) @binding(1)`. The entry point is `cs_main`, and it must declare `@workgroup_size(8, 8, 1)`.
-
-Every input holds linear light with premultiplied alpha, and the output is read the same way. Values above 1 are brighter than white and are kept. The output, and any storage texture you declare, must be `texture_storage_2d<rgba16float, write>`. The engine clamps the output's alpha to 0 to 1 and turns NaN into 0. Color uniforms arrive as linear light, premultiplied; numbers and vectors arrive as written. For a formula written for sRGB-encoded values, the prelude has `lumen_srgb_to_linear` and `lumen_linear_to_srgb`, which take and return `vec3<f32>`.
-
-This shader inverts colors by `amount`:
+This inline WGSL shader inverts colors by `amount`:
 
 ```wgsl
 struct Params { amount: f32 };
@@ -33,4 +92,4 @@ fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
 }
 ```
 
-Set `shader` to that source and `uniforms` to `{ "amount": "=progress(0, 30)" }` to fade the effect in over the first 30 frames.
+Set `shader` to that source (or store it under `shaders.invert` and set `shader` to `"shader:invert"`) and set `uniforms` to `{ "amount": "=progress(0, 30)" }` to fade the effect in over the first 30 frames.

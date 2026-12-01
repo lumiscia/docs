@@ -5,8 +5,9 @@ description: Give a coding agent the docs as Markdown, the API and composition s
 
 Every docs page is also published as Markdown, so an agent reads the same content you do without parsing HTML.
 
-## Docs as Markdown
+## Setup prompt and docs as Markdown
 
+- [`agents.md`](https://lumiscia.com/agents.md) gives an agent ready-to-use setup instructions for Lumen and Lumiscia (serving local-first instructions while waitlist mode is active, or hosted API-key setup instructions once open).
 - [`llms.txt`](https://docs.lumiscia.com/llms.txt) lists every page with a one-line description, in the [llms.txt](https://llmstxt.org) format.
 - [`llms-full.txt`](https://docs.lumiscia.com/llms-full.txt) holds every page in one file.
 - Add `.md` to a page's URL to fetch that page alone, for example `https://docs.lumiscia.com/guides/animation.md`. The quick start is at `https://docs.lumiscia.com/index.md`.
@@ -15,12 +16,12 @@ Each page has a **copy page** button, and its menu opens the page in Claude or C
 
 ## Schemas
 
-- The [OpenAPI spec](https://api.lumiscia.com/v1/openapi.json) describes the Lumiscia REST API.
-- The [composition JSON schema](https://lumiscia.com/schema/composition.json) describes every field and node in a Lumen 0.6 composition, the version Lumiscia renders.
-- `@lumiscia/lumen-types` ships the Lumen API's OpenAPI 3.1 document as `@lumiscia/lumen-types/openapi.json`, and `nodeSpecs` and `nodeSpecByKind`, each node kind's ports, params, defaults and limits as data.
+- The [OpenAPI spec](https://api.lumiscia.com/v1/openapi.json) describes the public Lumiscia REST API. It excludes dashboard session endpoints and omits the runtime `/v1/renders/{id}/progress` and `/v1/renders/{id}/socket` routes.
+- The [composition JSON schema](https://lumiscia.com/schema/composition.json) describes the composition schema version served by hosted `api.lumiscia.com` (check `GET https://api.lumiscia.com/v1/health` for the active `version`).
+- `@lumiscia/lumen-types` ships the Lumen 0.7 composition schema as `@lumiscia/lumen-types/composition.schema.json`, the OpenAPI 3.1 document as `@lumiscia/lumen-types/openapi.json`, and `nodeSpecs` and `nodeSpecByKind` with each node kind's ports, params, defaults, and limits as data.
 
 ## Check compositions
 
 Have the agent check each composition before it submits a render, so it fixes its own mistakes from the diagnostics. [`lumen check`](open-source/cli#check-a-composition) from the Lumen CLI checks a file locally, and `POST https://api.lumiscia.com/v1/renders/check` also applies Lumiscia's limits and checks your workspace's media (see [Check before you render](how-it-works#check-before-you-render)). Both report diagnostics with a stable `code` and a JSON pointer `path`.
 
-Give the agent a test API key while it builds the integration. Test renders are free and finish with a sample video, so a mistake in its code costs nothing.
+Creating a first workspace requires private-beta approval, so an agent cannot sign up on its own. Request access at [lumiscia.com/waitlist](https://lumiscia.com/waitlist) and give the agent a test API key while it builds the integration. Test renders are free, skip media checks and the GPU, and finish with a sample video, while still enforcing composition validation, encoding rules, and your plan's resolution and duration limits (for example, a test key on Pay as you go cannot validate a 4K or 300-second render). Each test key runs up to 5 concurrent renders.

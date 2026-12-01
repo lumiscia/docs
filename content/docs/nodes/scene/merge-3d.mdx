@@ -1,6 +1,6 @@
 ---
 title: Merge 3D
-description: Groups scenes into one, placed together by its transform.
+description: Groups scenes into one, with a shared transform, visibility switch and matte.
 ---
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
@@ -8,6 +8,12 @@ import { NodeReference } from "@/src/components/mdx/node-reference";
 `merge_3d` groups the scenes wired into `objects` into one scene. [`render_3d`](render-3d) draws one scene, so wire the objects, lights and camera you want drawn together into a `merge_3d` and the `merge_3d` into the `render_3d`.
 
 Its `position`, `rotation` and `scale` place everything inside it together. A child's transform is in its parent's space, so merges nested in merges build a hierarchy: a group that turns carries its objects with it. Scale applies first, then rotation, then position.
+
+## Visibility and mattes
+
+`visible` (default `true`, accepts expressions) switches the whole subtree on or off. While `visible` is `false`, nothing reachable only through that `merge_3d` is evaluated, drawn or decoded, including objects, lights and cameras. Use it to cut between sub-scenes without paying for inactive models or videos.
+
+`matte` assigns a matte name (listed in `render_3d`'s `mattes`) to every object inside the group that does not name a `matte` of its own. Leaving `matte` empty passes through the matte of the nearest enclosing `merge_3d`, [`instance_3d`](instance-3d) or [`particles_3d`](particles-3d).
 
 <NodeReference type="merge_3d" />
 

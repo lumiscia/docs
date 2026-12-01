@@ -5,33 +5,35 @@ description: Answers to common questions about Lumiscia renders, media, pricing,
 
 ## Is Lumiscia ready for production?
 
-Lumiscia is in beta. You can build real integrations on it, but pricing, SDKs, render concurrency, limits, and operational behavior may change before general availability. Read the [beta notes](../beta-notes) before you depend on it for production workloads.
+Lumiscia is in beta. You can build real integrations on it, but pricing, SDKs, render concurrency, limits, and operational behavior may change before general availability. Creating a first workspace requires private-beta approval via [lumiscia.com/waitlist](https://lumiscia.com/waitlist). Read the [beta notes](../beta-notes) before you depend on it for production workloads.
 
 ## What is a composition?
 
-A composition is a JSON document that describes a video: nodes such as `media_in`, `text`, `shape`, `merge`, and `wgsl_shader`, the connections between them, render settings, and a timeline. The SDK's `Composition` class builds one with types, or you can write the JSON by hand. See [Composition format](../composition-format) and the [node reference](../nodes).
+A composition is a JSON document that describes a video: nodes such as `media_in`, `text`, `shape_2d`, `fill_2d`, `render_2d`, `merge`, and `wgsl_shader`, the connections between them, render settings, and a timeline. The SDK's `Composition` class builds one with types, or you can write the JSON by hand. See [Composition format](../composition-format) and the [node reference](../nodes).
 
 ## How does pricing work?
 
-You pay $0.01 for each successful render plus $0.0075 per second of render time, the GPU time spent rendering, after your plan's monthly credit. On Pro the per-second rate is $0.005. Failed renders are free, and time spent queued or waiting for a worker to start is not billed.
-
-The Free plan includes $5 of credit a month and Pro includes $50. When the credit runs out, renders draw from your workspace balance, which you top up from $10. See [Pricing](../pricing).
+You pay $0.01 for each successful render plus render time at $0.006 per second on Pay as you go, $0.005 on Starter, or $0.0035 on Pro. Failed and cancelled renders are free. Plans and rates are on [Pricing](../pricing).
 
 ## How do I get media into a render?
 
-Upload a file or register a URL with the media endpoints first. Then name the upload in your composition as `asset:<id>`, which the SDK's `assetSource()` writes, or map an alias to it (`lumen:<media_id>`) in the render request's `media` manifest. Uploads take images, video, audio and fonts. Media is probed and validated before a GPU sees it, and temporary media expires after 24 hours. See [Media sources](../guides/media-sources).
+Upload a file or register a URL with the media endpoints first. Then name the upload in your composition as `asset:<id>`, which the SDK's `assetSource()` writes, or map an alias to it (`lumen:<media_id>`) in the render request's `media` manifest. Uploaded fonts work only through `asset:<id>`, not through manifest aliases. Uploads take images, video, audio and fonts. Media is probed and validated before a GPU sees it, and temporary media expires after 24 hours. See [Media sources](../guides/media-sources).
 
 ## How do I know when a render finishes?
 
 Use any of these:
 
-- Call the SDK's `waitForRender`, which reads the render's progress and listens on its WebSocket between reads.
-- Poll `GET https://api.lumiscia.com/v1/renders/:id` until `status` is `succeeded` or `failed`.
-- Pass a `webhookUrl` when you create the render. Lumiscia posts `render.succeeded` or `render.failed` to it. See [Webhooks](../guides/webhooks).
+- Call the SDK's `waitForRender`, which reads the render's progress and listens on its WebSocket between reads, and throws if the render fails or is cancelled.
+- Poll `GET https://api.lumiscia.com/v1/renders/:id` until `status` is `succeeded`, `failed`, or `cancelled`.
+- Pass a `webhookUrl` when you create the render. Lumiscia posts `render.succeeded` or `render.failed` to it. Cancelled renders send no webhook. See [Webhooks](../guides/webhooks).
+
+## Can I cancel a render?
+
+Yes. Call `POST https://api.lumiscia.com/v1/renders/:id/cancel` or `lumen.cancelRender(id)` in the SDK. Unfinished renders transition immediately to `status: "cancelled"` (`200`, `error.code: "render_cancelled"`), cost $0, send no webhook, and are never reused by the 5-minute deduplication cache. See [Cancel a render](../how-it-works#cancel-a-render).
 
 ## Can I test without paying for GPU time?
 
-Yes. Renders created with a test API key skip the GPU and media validation and complete after about 10 seconds with a sample artifact, whatever output they ask for, so you can wire up your integration for free. Uploads made with a test key are free too, and aren't stored. Successful test renders send no webhook, and a test render that fails during submission can send `render.failed`. Each test key runs up to 5 at a time.
+Yes. Renders created with a test API key skip the GPU and media validation and complete after about 10 seconds with a sample artifact, whatever output they ask for, so you can wire up your integration for free. Test renders still validate the composition and your plan limits. Uploads made with a test key are free too, and aren't stored. Successful test renders send no webhook, and a test render that fails during submission can send `render.failed`. Each test key runs up to 5 concurrent renders; excess requests return `400` with `invalid_request`.
 
 To check a composition without rendering it at all, use [`POST /v1/renders/check`](../how-it-works#check-before-you-render).
 
@@ -41,25 +43,25 @@ Yes. `@lumiscia/lumen-react` and `@lumiscia/lumen-svelte` render previews on the
 
 ## What can Lumiscia render?
 
-By default, an 8-bit MP4 of the whole timeline in `h264`. You can also ask for `hevc` or `av1` in an MP4, also at 10 bits per channel, a ProRes 4444 `mov` with or without alpha, a `png` or `jpeg` still, or a range of frames, from any Lumen 0.6 composition, 3D nodes included. WebM, image sequences, and any combination a format can't hold, are rejected with a `422` before the render is queued or charged. Models, environment maps and LUT files can't be uploaded, so `model_3d`, `render_3d` environment maps and `color_grade` LUTs can't render on Lumiscia. See [Output](../how-it-works#output).
+By default, an 8-bit MP4 of the whole timeline in `h264`. You can also ask for `hevc` in an MP4 (8-bit or 10-bit), a ProRes 4444 `mov` (10-bit, with or without alpha), a `png` or `jpeg` still, or a range of frames, from Lumen compositions (including 2D vector and 3D nodes). The hosted API runs Lumen 0.7. `webm` and image sequences are rejected with `422 invalid_output`, and unsupported codecs or bit depths (such as `av1`, `vp9`, 10-bit `h264`, or 8-bit `prores`) are rejected with `422 invalid_quality`, before the render is queued or charged. Models, environment maps and LUT files can't be uploaded, so `model_3d`, `render_3d` environment maps and `color_grade` LUTs can't render on Lumiscia. See [Output](../how-it-works#output).
 
 ## What are the render limits?
 
 Every render must fit within:
 
-- 3840 pixels wide and 2160 pixels tall,
-- 60 fps,
-- 10,800 frames rendered, which a frame range counts by the frames it covers,
-- 250 nodes,
-- 1 MB of composition JSON,
+- 3,840 pixels wide and 2,160 pixels tall,
+- 1 to 60 fps,
+- 1 to 10,800 frames rendered, which a frame range counts by the frames it covers,
+- 1 to 250 top-level nodes,
+- 1,000,000 bytes of composition JSON,
 - 50 manifest entries, and 50 distinct media files counting `asset:<id>` references,
 - 5,000,000,000 bytes of output, which the API checks up front for a `mov` (see [Output](../how-it-works#output)).
 
-Until a workspace tops up or subscribes to Pro, renders are also limited to the pixel count of 1920×1080 and to 120 seconds of output, counted over the frames a render covers, and artifacts are kept for 1 day. After that, artifacts are kept for 7 days. Uploaded media files can be up to 1 GiB, and fonts up to 20 MiB, but a file a render uses must be at most 512 MiB, or the render fails with `media_download_too_large`.
+Your plan sets lower resolution and duration limits and controls artifact retention: Pay as you go renders up to 1080p (pixel count of 1920×1080) and 120 seconds with 7-day artifacts; Starter renders up to 4K and 300 seconds with 14-day artifacts; Pro renders up to 4K with no separate plan-seconds cap (the global 10,800-frame limit still applies) and 30-day artifacts. Uploaded media files can be up to 1 GiB, and fonts up to 20 MiB, but a file a render uses must be at most 512 MiB, or the render fails with `media_download_too_large`.
 
 ## Why is my render queued?
 
-Each workspace runs a limited number of renders at a time: 1 before its first top-up, 3 after it, and 10 on Pro or after $100 in total top-ups. Renders past that limit wait in `queued`, and workspaces that have never topped up run after paid work. A [batch render](../pricing#batch-renders) waits for idle GPU time, and after 12 hours it is queued like a standard render. Queue time also grows when workers are cold or capacity is changing. Queue time is not billed. See [queue priority](../pricing#queue-priority).
+Each plan runs a set number of standard renders at a time: 2 on Pay as you go (60 new per minute), 5 on Starter (300 per minute), and 15 on Pro (1,200 per minute). Renders past your concurrency limit wait in `queued`, ordered by plan priority (Pro, then Starter, then Pay as you go). A [batch render](../pricing#batch-renders) waits for idle GPU time, and after 12 hours (a promotion threshold, not an SLA) it is queued like a standard render. Queue time also grows when workers are cold or capacity is changing. Queue time is not billed. See [Queue priority](../pricing#queue-priority).
 
 ## Can I run Lumen myself?
 

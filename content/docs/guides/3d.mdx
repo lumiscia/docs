@@ -1,112 +1,143 @@
 ---
 title: 3D scenes
-description: Build a 3D scene of shapes, text, models, lights and a camera, and composite it with 2D layers.
+description: Build a 3D scene of shapes, materials, extruded vectors, text, models, particles, lights and cameras, and composite its passes with 2D layers.
 ---
 
-A 3D scene in a composition is a small graph of [scene nodes](../nodes/scene) that ends in a [`render_3d`](../nodes/scene/render-3d). The `render_3d` draws the scene into an ordinary raster with a transparent background, so you can merge it over a background, blur it or make it glow like any 2D layer. Use 3D for objects seen through a real camera, glTF models, extruded titles, and 2D layers placed in depth.
+A 3D scene in a composition is a graph of [scene nodes](../nodes/scene) that ends in a [`render_3d`](../nodes/scene/render-3d). `render_3d` draws the scene into a raster with a transparent background (and optional depth, normal, matte, light and albedo passes), so you can merge it over a background, blur it or relight it like any 2D layer. Use 3D for objects seen through a real camera, glTF models, extruded 2D paths and text, GPU particles, and 2D layers placed in depth.
 
-The examples name media files such as `fox.glb` and `studio.hdr`. Give your renderer whatever path, `media` alias or `asset:<id>` it resolves to the file.
+The examples name media files such as `fox.glb` and `studio.hdr`. Give your renderer whatever path it resolves to the file. Lumiscia can't take model or environment map uploads (see [Media sources](media-sources#what-you-can-upload)), so `model_3d` and `environment_map` render only with Lumen run yourself, using the [CLI](../open-source/cli).
 
 ## A first scene
 
-Every port carries a `raster`, an image, or a `scene` of objects, lights and cameras. Scene nodes output scenes and take scenes, and `render_3d` takes one scene and outputs a raster. To draw several objects, a light and a camera together, wire them all into one [`merge_3d`](../nodes/scene/merge-3d), whose `objects` input takes any number of scenes, and wire the `merge_3d` into the `render_3d`.
+Ports carry five kinds: `raster`, `scene`, `geometry`, `drawing` and `material`. Scene nodes output a `scene`, [`material_3d`](../nodes/scene/material-3d) outputs a `material`, and `render_3d` takes a `scene` and outputs rasters. To draw several objects, a light and a camera together, wire them all into one [`merge_3d`](../nodes/scene/merge-3d), whose `objects` input takes any number of scenes, and wire the `merge_3d` into `render_3d`.
 
 This turns a gold torus in front of a camera and merges the render over a dark background:
 
 ```json title="torus.json"
 {
+  "lumenSchemaVersion": "0.7",
   "timeline": { "fps": 30, "duration_frames": 120 },
   "render_settings": { "width": 1280, "height": 720 },
   "nodes": [
     { "id": 1, "type": "background", "params": { "paint": [18, 22, 32, 255] } },
     {
       "id": 2,
-      "type": "shape_3d",
-      "params": {
-        "shape": "torus",
-        "rotation": "=vec3(70, frame * 3, 0)",
-        "color": "#e6b45a",
-        "metallic": 1,
-        "roughness": 0.25
-      }
+      "type": "material_3d",
+      "params": { "color": "#e6b45a", "metallic": 1, "roughness": 0.25 }
     },
-    { "id": 3, "type": "camera_3d", "params": { "position": [0, 1.5, 4], "look_at": true } },
-    { "id": 4, "type": "merge_3d" },
-    { "id": 5, "type": "render_3d", "params": { "tone_mapping": "agx" } },
-    { "id": 6, "type": "merge" },
-    { "id": 7, "type": "media_output" }
+    {
+      "id": 3,
+      "type": "shape_3d",
+      "params": { "shape": "torus", "rotation": "=vec3(70, frame * 3, 0)" }
+    },
+    { "id": 4, "type": "camera_3d", "params": { "position": [0, 1.5, 4], "look_at": true } },
+    { "id": 5, "type": "merge_3d" },
+    { "id": 6, "type": "render_3d", "params": { "tone_mapping": "agx" } },
+    { "id": 7, "type": "merge" },
+    { "id": 8, "type": "media_output" }
   ],
   "connections": [
-    { "from_node": 2, "to_node": 4, "to_port": "objects" },
-    { "from_node": 3, "to_node": 4, "to_port": "objects" },
-    { "from_node": 4, "to_node": 5, "to_port": "scene" },
-    { "from_node": 1, "to_node": 6, "to_port": "base" },
-    { "from_node": 5, "to_node": 6, "to_port": "overlay" },
-    { "from_node": 6, "to_node": 7, "to_port": "source" }
+    { "from_node": 2, "to_node": 3, "to_port": "material" },
+    { "from_node": 3, "to_node": 5, "to_port": "objects" },
+    { "from_node": 4, "to_node": 5, "to_port": "objects" },
+    { "from_node": 5, "to_node": 6, "to_port": "scene" },
+    { "from_node": 1, "to_node": 7, "to_port": "base" },
+    { "from_node": 6, "to_node": 7, "to_port": "overlay" },
+    { "from_node": 7, "to_node": 8, "to_port": "source" }
   ]
 }
 ```
 
-Wiring a scene into a raster input, or a raster into a scene input, fails [`check`](../open-source/cli#lumen-check) with `connection.wrong_kind`. The scene has no light, so it gets a default key light and ambient fill. To build scenes in TypeScript, see [3D scenes](composition-builder#3d-scenes) in the Composition builder guide.
+Wiring one port kind into another fails [`check`](../open-source/cli#lumen-check) with `connection.wrong_kind`. The scene has no light, so it gets a default key light and ambient fill. To build scenes in TypeScript, see [3D scenes](composition-builder#3d-scenes-and-named-outputs) in the Composition builder guide.
 
-## Units and transforms
+## Units, transforms and visibility
 
-World units are metres. X points right, Y points up, and a camera looks down its own -Z, so +Z points toward the viewer.
+World units are meters. X points right, Y points up, and a camera looks down its own -Z, so +Z points toward the viewer.
 
 `position`, `rotation` and `scale` are `[x, y, z]` values, and an expression sets all three axes at once with `vec3(x, y, z)`. `rotation` is in degrees: yaw about Y first, then pitch about the turned X, then roll about the turned Z. A node scales first, then rotates, then moves.
 
-A child's transform is in its parent's space. A `merge_3d` has its own `position`, `rotation` and `scale`, so a `merge_3d` inside another moves, turns or scales its whole group, which is how you build a hierarchy, such as a planet that carries its moon.
+A child's transform is in its parent's space. A `merge_3d` has its own `position`, `rotation` and `scale`, so nesting `merge_3d` nodes moves, rotates or scales a whole group, such as a planet carrying its moon.
 
-## The camera
+`merge_3d` also has a `visible` param (default `true`, accepts expressions). When `visible` evaluates to `false` on a frame, Lumen skips evaluating, drawing and decoding anything reachable only through that group, including its lights and cameras.
 
-[`camera_3d`](../nodes/scene/camera-3d) is the viewpoint. Set `look_at` to aim it at `target`, the origin by default, or aim it yourself with `rotation`. A perspective camera has a vertical `fov` of 40° by default, and an `orthographic` one keeps things the same size at any distance. The first camera wired into the scene is the one used. Without one, the scene is seen from `[0, 0, 5]`.
+## The camera and depth of field
+
+[`camera_3d`](../nodes/scene/camera-3d) is the viewpoint. Set `look_at` to aim it at `target`, the origin by default, or aim it yourself with `rotation`. A perspective camera has a vertical `fov` of 40° by default, and an `orthographic` camera keeps objects the same size at any distance. The first visible camera wired into the scene wins. Without one, the scene is seen from `[0, 0, 5]`.
 
 An expression on `position` moves the camera. This orbits the origin at a radius of 4:
 
 ```json
 {
-  "id": 3,
+  "id": 4,
   "type": "camera_3d",
-  "params": { "position": "=vec3(sin(time) * 4, 1.5, cos(time) * 4)", "look_at": true }
+  "params": {
+    "position": "=vec3(sin(time) * 4, 1.5, cos(time) * 4)",
+    "look_at": true,
+    "f_stop": 2.8,
+    "focus_distance": 4,
+    "aperture_blades": 6
+  }
 }
 ```
 
+Set `f_stop` above `0` on a perspective camera to enable depth of field (modeled on a full-frame 36×24 mm sensor, with `focus_distance` in meters). `0` is a pinhole camera, and orthographic cameras ignore `f_stop`. `aperture_blades` shapes the bokeh (`0` for a circle, `3` to `16` for a polygon) and `aperture_rotation` turns it in degrees. On `render_3d`, `dof_samples` (`1` to `64`, default `16`) sets the sample count for depth of field.
+
 ## Materials
 
-[`shape_3d`](../nodes/scene/shape-3d), [`text_3d`](../nodes/scene/text-3d) and [`image_plane_3d`](../nodes/scene/image-plane-3d) share their material params. `color` is the base colour, `metallic` runs from plastic (0) to bare metal (1), and `roughness` from a mirror (0) to fully diffuse (1). `emissive` makes the surface give off light, and `unlit` shows the base colour as it is. `opacity` below 1 draws the object blended, after the opaque ones and back to front by their centres, so blended objects that cross each other can show in the wrong order.
+[`material_3d`](../nodes/scene/material-3d) defines how surfaces respond to light and wires into any 3D object's `material` input. One `material_3d` can feed many objects, so editing it updates every object that uses it.
 
-A [`model_3d`](../nodes/scene/model-3d) uses the materials its glTF file defines.
+- `color` is the plain base color (no gradients), `metallic` runs from dielectric (`0`) to bare metal (`1`), and `roughness` runs from mirror (`0`) to diffuse (`1`).
+- `emissive` multiplies `color` as light the surface emits on its own.
+- `unlit` ignores scene lights and shows the base color as written. `unlit_shadows` (`0` to `1`) lets an unlit surface still darken where shadows fall.
+- `opacity` below `1` draws the surface blended, after opaque objects and ordered back to front by center, so crossing blended surfaces can sort out of order.
 
-## Lights
+Objects with no `material` wired use defaults: `shape_3d`, `text_3d`, `extrude_3d` and `lathe_3d` default to lit, single-sided white; `image_plane_3d` defaults to unlit, double-sided. Wiring a default `material_3d` to an `image_plane_3d` makes it lit and single-sided, so set `unlit: true` and `double_sided: true` on the material when you want to keep the 2D look.
 
-[`light_3d`](../nodes/scene/light-3d) is a `directional` light like the sun, a `point` light, a `spot` light or an `ambient` fill. `intensity` is a unitless multiplier, 3 by default, and point and spot lights fall off with the square of the distance.
+### Cut-out cards (`alpha_mode: "mask"`)
 
-`render_3d` also lights every surface from all around with an environment, a built-in studio by default, which gives metals something to reflect. Its `environment` param is that light's brightness, and 0 turns it off.
+Set `alpha_mode: "mask"` on a `material_3d` to draw cut-out cards, such as 2D text or foliage rasters on crossing `image_plane_3d` nodes. Texels whose combined alpha reaches `alpha_cutoff` (default `0.5`) draw at full opacity and write depth, while lower texels are discarded. Masked surfaces draw with opaque objects so crossing cards order correctly and cast cut-out shadows. `alpha_mode: "mask"` takes precedence over `image_plane_3d.opaque`, and combining it with `shadow_catcher: true` fails `check`.
 
-### Shadows
+### Face and side materials
 
-Turn on `cast_shadows` on a directional, spot or point light, and objects between it and others block its light. `shadow_softness` blurs the edges, in world units.
+- A `shape_3d` box accepts six face material inputs: `top_material` (+Y), `bottom_material` (-Y), `left_material` (-X), `right_material` (+X), `front_material` (+Z) and `back_material` (-Z), assigned before rotation. Any unwired face falls back to `material`. Wiring a face material onto a non-box shape fails the render.
+- [`text_3d`](../nodes/scene/text-3d) and [`extrude_3d`](../nodes/scene/extrude-3d) accept `side_material` for extruded walls and bevels. The front and back caps keep `material`.
 
-A shape with `shadow_catcher` shows nothing but the shadows that fall on it, darkening whatever the render is composited over. That stands a 3D object on a flat 2D background or on footage:
+### Textures and camera projection (`projector`)
+
+Wire a raster into `material_3d.texture` to map an image, video or 2D graph onto a `shape_3d` (using its UVs) or onto a `model_3d` (using the model's first UVs), multiplied by `color` and filtered with `sampling` (`linear` or `nearest`).
+
+Wire a scene containing a camera into `material_3d.projector` to project `texture` from that camera instead of using UVs. A projected material works on `shape_3d`, `text_3d`, `extrude_3d`, `lathe_3d`, `instance_3d` copies and `model_3d`. Faces turned away from the projector, points outside its view, and (when `projector_occlusion` is `true`, the default) points hidden from the projector show `color` alone. Use a dedicated still `camera_3d` for a plate projection so moving the main camera does not drag the projected image.
+
+Constraints to keep in mind:
+
+- A textured material without a `projector` fails the render on `text_3d`, `extrude_3d` and `lathe_3d`.
+- A `projector` without a `texture` fails the render.
+- An `image_plane_3d` shows its own `source` and fails the render if its `material_3d` has either a `texture` or a `projector`.
+- A frame supports at most 8 distinct projectors.
+
+## Lights and shadows
+
+[`light_3d`](../nodes/scene/light-3d) is a `directional` light like the sun, a `point` light, a `spot` light or an `ambient` fill. `intensity` is a unitless multiplier (3 by default), and point and spot lights fall off with the square of the distance.
+
+`render_3d` also lights every surface from all around with an environment (a built-in studio by default), which gives metals reflections. Its `environment` param sets that light's brightness, and `0` turns it off.
+
+Turn on `cast_shadows` on a directional, spot or point light so objects block its light. `shadow_softness` blurs shadow edges in world units; wider blur costs no extra time, and under `supersample` the pixel's samples share the shadow filter.
+
+A `material_3d` with `shadow_catcher: true` shows only the shadows that fall on its object, darkening whatever the render composites over:
 
 ```json title="shadow-catcher.json"
 {
+  "lumenSchemaVersion": "0.7",
   "timeline": { "fps": 30, "duration_frames": 90 },
   "render_settings": { "width": 1280, "height": 720 },
   "nodes": [
     { "id": 1, "type": "background", "params": { "paint": [70, 130, 160, 255] } },
+    { "id": 2, "type": "material_3d", "params": { "color": "#f2f2f2" } },
+    { "id": 3, "type": "shape_3d", "params": { "shape": "sphere", "position": [0, 0.5, 0] } },
+    { "id": 4, "type": "material_3d", "params": { "shadow_catcher": true } },
+    { "id": 5, "type": "shape_3d", "params": { "shape": "plane", "size": [10, 1, 10] } },
     {
-      "id": 2,
-      "type": "shape_3d",
-      "params": { "shape": "sphere", "position": [0, 0.5, 0], "color": "#f2f2f2" }
-    },
-    {
-      "id": 3,
-      "type": "shape_3d",
-      "params": { "shape": "plane", "size": [10, 1, 10], "shadow_catcher": true }
-    },
-    {
-      "id": 4,
+      "id": 6,
       "type": "light_3d",
       "params": {
         "light": "directional",
@@ -115,41 +146,44 @@ A shape with `shadow_catcher` shows nothing but the shadows that fall on it, dar
         "cast_shadows": true
       }
     },
-    { "id": 5, "type": "light_3d", "params": { "light": "ambient", "intensity": 0.4 } },
+    { "id": 7, "type": "light_3d", "params": { "light": "ambient", "intensity": 0.4 } },
     {
-      "id": 6,
+      "id": 8,
       "type": "camera_3d",
       "params": { "position": [0, 1.6, 4.2], "look_at": true, "target": [0, 0.4, 0] }
     },
-    { "id": 7, "type": "merge_3d" },
-    { "id": 8, "type": "render_3d" },
-    { "id": 9, "type": "merge" },
-    { "id": 10, "type": "media_output" }
+    { "id": 9, "type": "merge_3d" },
+    { "id": 10, "type": "render_3d" },
+    { "id": 11, "type": "merge" },
+    { "id": 12, "type": "media_output" }
   ],
   "connections": [
-    { "from_node": 2, "to_node": 7, "to_port": "objects" },
-    { "from_node": 3, "to_node": 7, "to_port": "objects" },
-    { "from_node": 4, "to_node": 7, "to_port": "objects" },
-    { "from_node": 5, "to_node": 7, "to_port": "objects" },
-    { "from_node": 6, "to_node": 7, "to_port": "objects" },
-    { "from_node": 7, "to_node": 8, "to_port": "scene" },
-    { "from_node": 1, "to_node": 9, "to_port": "base" },
-    { "from_node": 8, "to_node": 9, "to_port": "overlay" },
-    { "from_node": 9, "to_node": 10, "to_port": "source" }
+    { "from_node": 2, "to_node": 3, "to_port": "material" },
+    { "from_node": 4, "to_node": 5, "to_port": "material" },
+    { "from_node": 3, "to_node": 9, "to_port": "objects" },
+    { "from_node": 5, "to_node": 9, "to_port": "objects" },
+    { "from_node": 6, "to_node": 9, "to_port": "objects" },
+    { "from_node": 7, "to_node": 9, "to_port": "objects" },
+    { "from_node": 8, "to_node": 9, "to_port": "objects" },
+    { "from_node": 9, "to_node": 10, "to_port": "scene" },
+    { "from_node": 1, "to_node": 11, "to_port": "base" },
+    { "from_node": 10, "to_node": 11, "to_port": "overlay" },
+    { "from_node": 11, "to_node": 12, "to_port": "source" }
   ]
 }
 ```
 
-A `render_3d` draws shadows for the first 8 lights that cast them. Unlit and glowing surfaces cast shadows too, so turn `cast_shadows` off on a shape that stands in for a lamp.
+A `render_3d` draws shadows for the first 8 shadow-casting lights. Unlit and glowing surfaces cast shadows too, so turn `cast_shadows` off on a `material_3d` that stands in for a lamp.
 
 ## 2D layers in depth
 
-[`image_plane_3d`](../nodes/scene/image-plane-3d) puts any raster on a flat rectangle facing +Z: text, an image, a video, or a whole 2D composition played by a `clip`. `width` is in world units and the height follows the raster's aspect ratio. A plane is unlit by default, so while it faces the camera it shows its raster's colours as they look in 2D.
+[`image_plane_3d`](../nodes/scene/image-plane-3d) puts any raster on a flat rectangle facing +Z: text, an image, a video or a 2D composition played by a `clip`. `width` is in world units and the height follows the raster's aspect ratio. `sampling` (`linear` or `nearest`) controls texture filtering. Unwired, a plane is unlit and double-sided, so while it faces the camera its colors match 2D.
 
-Layers at different depths under a moving camera give parallax. This dollies past a title and a backdrop two units behind it:
+Layers at different depths under a moving camera create parallax. This dollies past a title and a backdrop two units behind it:
 
 ```json title="parallax.json"
 {
+  "lumenSchemaVersion": "0.7",
   "timeline": { "fps": 30, "duration_frames": 120 },
   "render_settings": { "width": 1280, "height": 720 },
   "nodes": [
@@ -174,7 +208,7 @@ Layers at different depths under a moving camera give parallax. This dollies pas
       "params": {
         "content": "Depth",
         "font_size": 180,
-        "position": [0, 250],
+        "position": [640, 250],
         "max_width": 1280,
         "alignment_horizontal": "center"
       }
@@ -209,14 +243,15 @@ Layers at different depths under a moving camera give parallax. This dollies pas
 }
 ```
 
-The backdrop has no transparent pixels, so `opaque` draws it with the opaque objects. Planes are blended by default and ordered by their centres, so keep blended planes apart in depth. `region` shows part of a raster on a plane, which cuts one picture into pieces at different depths without a `crop` per piece.
+The backdrop has no transparent pixels, so `opaque: true` draws it with opaque objects. Blended planes sort by center, so keep them apart in depth or wire an unlit `material_3d` with `alpha_mode: "mask"` for crossing cut-outs. `region` shows part of a raster on a plane, cutting one picture into pieces at different depths without a `crop` per piece.
 
 ## Models
 
-[`model_3d`](../nodes/scene/model-3d) draws a binary glTF (`.glb`) file with its materials, skins and morph targets, and plays one of its animation clips by name or index. glTF is in metres, but many models are built at another scale, so set `scale` to fit. A name the model doesn't have fails the render with a message that lists the names it does have.
+[`model_3d`](../nodes/scene/model-3d) draws a binary glTF (`.glb`) file with its metallic-roughness materials (including `KHR_materials_sheen` layers), vertex colors, two UV sets, skins, morph targets and animation clips. glTF is in meters, so set `scale` when a model was authored at another unit. An animation name the model doesn't have fails the render and lists the available names.
 
 ```json title="fox.json"
 {
+  "lumenSchemaVersion": "0.7",
   "timeline": { "fps": 30, "duration_frames": 120 },
   "render_settings": { "width": 1280, "height": 720 },
   "nodes": [
@@ -248,44 +283,66 @@ The backdrop has no transparent pixels, so `opaque` draws it with the opaque obj
 }
 ```
 
-A raster wired into the model's `texture` input replaces the material that `texture_material` names, which puts a video on a screen. `lights` and `camera` bring in the model's own lights and cameras.
+Additional `model_3d` features:
 
-## Text and copies
+- `variant` selects a `KHR_materials_variants` material set by name (an unknown name emits a `scene.model_variant_unknown` warning).
+- Wire a `material_3d` into `material` to shade the whole model with that material (for example, unlit, tinted or as a shadow catcher), mapping its `texture` through the model's first UVs. Set `material_keep_color: true` to keep the model's own base colors, base color textures and vertex colors underneath.
+- Wire a raster into `texture` to replace the surface of the material named by `texture_material` (such as putting a video on a screen). Wire a camera scene into `projector` as well to project that texture from the camera (`projector_occlusion` defaults to `true`).
+- `lights` and `camera` bring in the model's own lights and cameras.
 
-[`text_3d`](../nodes/scene/text-3d) extrudes text into a solid, laid out as a `text` node with the same font would lay it out. `font_size` is in world units, 1 by default, and `bevel_size` rounds the edges.
+## Extrusion, lathe, text, copies and particles
 
-[`instance_3d`](../nodes/scene/instance-3d) draws its input scene many times, up to 100,000, sharing its meshes on the GPU. Its `position`, `rotation` and `scale` are evaluated once per copy, with `instance` as the copy's index:
+### Extrude and lathe 2D geometry
+
+[`extrude_3d`](../nodes/scene/extrude-3d) turns any 2D vector geometry (`path_2d`, `shape_2d` or `text_2d`) into an extruded 3D solid centered on Z = 0, with `depth`, `bevel_size`, `bevel_segments` (`1` makes a 45° chamfer), `units_per_pixel` (default `0.01`, flipping 2D Y up into 3D Y), `material` and `side_material`. Open contours are closed for extrusion, and `offset_2d` geometry is rejected at render time.
+
+[`lathe_3d`](../nodes/scene/lathe-3d) revolves 2D geometry around the world Y axis using 2D X as the radius (clamped at 0), with `segments` (`3` to `512`, default `48`), `sweep` (`0` to `360`, default `360`), `units_per_pixel` and `material`. Closed contours build separate solids, and open contours build single-sided surfaces with hard creases past 30°.
+
+### 3D text
+
+[`text_3d`](../nodes/scene/text-3d) extrudes text from font outlines into a solid, laid out like `text` (including `alignment_vertical: "baseline"`). `font_size` is in world units (1 by default), `bevel_size` rounds edges, and `material` and `side_material` style the caps and walls separately.
+
+### Instances
+
+[`instance_3d`](../nodes/scene/instance-3d) draws its input scene up to 100,000 times, sharing meshes on the GPU. In procedural mode, `position`, `rotation`, `scale` and `tint` evaluate once per copy with `instance` and `instance_count`, and animated `count` expressions floor and clamp to `0..100000`. Nested `tint` values multiply. For fixed placements, pass a literal `copies` list (`[{ position, rotation, scale, tint }, ...]`) instead of procedural params.
 
 ```json
 {
-  "id": 2,
+  "id": 3,
   "type": "instance_3d",
   "params": {
     "count": 24,
     "position": "=vec3(sin(instance / instance_count * 6.2832) * 3, 0, cos(instance / instance_count * 6.2832) * 3)",
-    "rotation": "=vec3(0, instance / instance_count * 360, 0)"
+    "rotation": "=vec3(0, instance / instance_count * 360, 0)",
+    "tint": "=lerp(#38bdf8, #f472b6, instance / max(instance_count - 1, 1))"
   }
 }
 ```
 
+### Particles
+
+[`particles_3d`](../nodes/scene/particles-3d) is a stateless, deterministic GPU particle emitter (`time = frame / fps`). Wire the particle mesh into `object` (it must be opaque or alpha-masked; blended objects and image planes fail) and optionally wire an emitter geometry into `surface` (the surface itself is not drawn). Configure emission with `count` (up to 100,000), `seed`, `rate`, `lifetime`, `speed`, `spread`, `gravity`, `align_to_normal`, `scale`, `scale_over_life` and `rotation_jitter`. A `particles_3d` node counts as one entry toward the 100,000 scene object limit. You cannot emit from, nest inside or make multiple copies of another `particles_3d`.
+
 ## Environment maps
 
-`environment_map` on `render_3d` lights the scene with an equirectangular `.hdr` or `.exr` file instead of the studio, for its reflections and light. `environment_background` shows the map behind the scene, and `environment_background_blur` softens it.
+`environment_map` on `render_3d` lights the scene with an equirectangular `.hdr` or `.exr` file instead of the built-in studio. `environment_background` shows the map behind the scene, and `environment_background_blur` softens it.
 
 ```json title="environment.json"
 {
+  "lumenSchemaVersion": "0.7",
   "timeline": { "fps": 30, "duration_frames": 90 },
   "render_settings": { "width": 1280, "height": 720 },
   "nodes": [
     {
       "id": 1,
-      "type": "shape_3d",
-      "params": { "shape": "sphere", "color": "#ffffff", "metallic": 1, "roughness": 0.05 }
+      "type": "material_3d",
+      "params": { "color": "#ffffff", "metallic": 1, "roughness": 0.05 }
     },
-    { "id": 2, "type": "camera_3d", "params": { "position": [0, 0.4, 3], "look_at": true } },
-    { "id": 3, "type": "merge_3d" },
+    { "id": 2, "type": "shape_3d", "params": { "shape": "sphere" } },
+    { "id": 3, "type": "camera_3d", "params": { "position": [0, 0.4, 3], "look_at": true } },
+    { "id": 4, "type": "merge_3d" },
     {
-      "id": 4,
+      "id": 5,
       "type": "render_3d",
       "params": {
         "environment_map": "studio.hdr",
@@ -294,39 +351,74 @@ A raster wired into the model's `texture` input replaces the material that `text
         "environment_background_blur": 0.3
       }
     },
-    { "id": 5, "type": "media_output" }
+    { "id": 6, "type": "media_output" }
   ],
   "connections": [
-    { "from_node": 1, "to_node": 3, "to_port": "objects" },
-    { "from_node": 2, "to_node": 3, "to_port": "objects" },
-    { "from_node": 3, "to_node": 4, "to_port": "scene" },
-    { "from_node": 4, "to_node": 5, "to_port": "source" }
+    { "from_node": 1, "to_node": 2, "to_port": "material" },
+    { "from_node": 2, "to_node": 4, "to_port": "objects" },
+    { "from_node": 3, "to_node": 4, "to_port": "objects" },
+    { "from_node": 4, "to_node": 5, "to_port": "scene" },
+    { "from_node": 5, "to_node": 6, "to_port": "source" }
   ]
 }
 ```
 
-A map is decoded and prefiltered the first time a render uses it, which adds a fraction of a second to that frame. Turning it or changing its brightness reads nothing again.
+A map is decoded and prefiltered once per render. Rotating it or changing its brightness does not reload it.
 
-## Depth and normals
+## Named outputs and object mattes
 
-`render_3d`'s `output` can be `depth` or `normal` instead of the lit scene, for 2D effects such as fog, depth of field or relighting. Draw the same scene with a second `render_3d` for each. The [`render_3d` page](../nodes/scene/render-3d#example) fades distant objects into the background through a depth mask.
+One `render_3d` exposes six named outputs beside `output`: `color`, `depth`, `normal`, `matte`, `light` and `albedo`. Connect to them with `from_port` in JSON or `.out` in TypeScript (`scene.out.color`, `scene.out.depth`). One scene walk produces every connected output, so one `render_3d` covers the depth and normal passes.
+
+| Output   | Contents                                                                                     |
+| -------- | -------------------------------------------------------------------------------------------- |
+| `color`  | The lit, tone-mapped scene.                                                                  |
+| `depth`  | Normalized depth between `depth_near` and `depth_far`, sharp at pixel centers.               |
+| `normal` | View-space surface normals, sharp at pixel centers.                                          |
+| `matte`  | Coverage of up to four named object groups in R, G, B and A, antialiased with `supersample`. |
+| `light`  | Linear direct incident light with shadows before tone mapping, sharp at pixel centers.       |
+| `albedo` | Surface base color before lighting, sharp at pixel centers.                                  |
+
+To isolate 3D objects for 2D grading or masking, set `matte` to a name (such as `"hero"`) on a 3D object, `merge_3d`, `instance_3d` or `particles_3d` (children without their own `matte` inherit the nearest ancestor's name). List up to 4 unique names in `render_3d.mattes` to pack them into the red, green, blue and alpha channels of the `matte` output, then read a channel in [`merge`](../nodes/compositing/merge) with `mask_mode` (`red`, `green`, `blue` or `alpha`). A listed matte name with no matching object leaves its channel at `0` and emits a `scene.matte_unused` warning when `matte` is drawn.
+
+This uses a single `render_3d` to apply depth-driven [`lens_blur`](../nodes/processing/lens-blur) and isolate a `"hero"` matte:
+
+```json
+{
+  "connections": [
+    { "from_node": 5, "from_port": "color", "to_node": 6, "to_port": "source" },
+    { "from_node": 5, "from_port": "depth", "to_node": 6, "to_port": "depth" },
+    { "from_node": 5, "from_port": "matte", "to_node": 7, "to_port": "mask" }
+  ]
+}
+```
+
+## Scene templates
+
+A template in `compositions` whose `media_output` connects to a `scene` makes every [`clip`](../nodes/compositing/clip) playing that template output a `scene`. You can package an animated 3D prop, rig or lighting setup with its own `props` and timing, then wire its `clip` directly into `merge_3d`, `instance_3d` or `render_3d`. `matte` names assigned inside the template carry into the parent's `render_3d`. In TypeScript, `defineComposition()` infers scene output automatically when `build` returns a scene node.
 
 ## Performance
 
-A `render_3d` is drawn again only on frames where something in its scene changes. A still scene, or a posed model with no clip over planes of still images, is drawn once. A video on a plane, or a model playing a looping clip, redraws it on every frame.
+A `render_3d` redraws only on frames where something in its scene changes. A still scene, or a posed model with no clip over still image planes, draws once. A video on a plane or a looping model animation redraws every frame.
 
-`supersample`, 2 by default, renders the scene at that multiple of the width and height, then averages down to antialias edges. 1 is a quarter of the pixels of the default. Use `instance_3d` rather than many copies of a node, and `region` rather than a `crop` per image plane.
+- Use one `render_3d` with named outputs instead of duplicating `render_3d` nodes for extra passes.
+- `supersample` (default `2`) renders at that multiple of the output size and averages down; `1` turns supersampling off, so it shades a quarter as many samples as the default. Soft shadows share their filter across a pixel's samples, so `light_3d.shadow_softness` adds little cost under supersampling.
+- Use `merge_3d.visible` to skip off-screen or hidden groups completely.
+- Prefer `instance_3d` or `particles_3d` over many separate object nodes, and `image_plane_3d.region` over a `crop` per plane.
 
 ## Limits
 
 | Limit                                             | Value                                                                                                             |
 | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| Objects in one frame's scene, counting every copy | 100,000                                                                                                           |
-| `instance_3d` `count`                             | 0 to 100,000, nested up to 8 deep                                                                                 |
+| Objects in one frame's scene, counting every copy | 100,000 (`particles_3d` counts as 1)                                                                              |
+| `instance_3d` `count` / `particles_3d` `count`    | 0 to 100,000 (`instance_3d` nested up to 8 deep)                                                                  |
 | Lights casting shadows in one `render_3d`         | 8; the rest light without shadows                                                                                 |
+| Distinct camera projectors in one frame           | 8                                                                                                                 |
+| `render_3d.mattes`                                | Up to 4 unique names                                                                                              |
+| `render_3d.dof_samples`                           | 1 to 64                                                                                                           |
 | `supersample`                                     | 1 to 4, lowered if the target won't fit the GPU                                                                   |
+| `extrude_3d` / `lathe_3d`                         | 256 contours, 16,384 points (4,096 with bevel), 262,144 vertices, 786,432 indices                                 |
 | A model                                           | 4,000,000 vertices, 12,000,000 indices, 1024 joints a skin, 256 morph targets a mesh, textures 8192 pixels a side |
-| `text_3d`                                         | The renderer's text glyph limit (16384 by default), 4,000,000 vertices, 12,000,000 indices                        |
+| `text_3d`                                         | The renderer's text glyph limit (16,384 by default), 4,000,000 vertices, 12,000,000 indices                       |
 | An environment map                                | 256 MiB, 8192 pixels a side, 8192 × 4096 in all                                                                   |
 
-A model or map past a limit fails with `media.too_large`, and a scene or text past one fails the render.
+A model or map past a limit fails with `media.too_large`, and a scene, extrusion or text past a limit fails the render.

@@ -1,0 +1,83 @@
+---
+title: Particles 3D
+description: Deterministic GPU particle scatter and emission over a surface or point.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`particles_3d` draws `count` copies (0 to 100,000) of the `scene` wired into `object`, scattered over the optional `surface` scene or emitted from the node's origin along +Y when `surface` is unwired. To style the particles, wire a [`material_3d`](material-3d) onto the objects inside `object`; `particles_3d` itself has no material input.
+
+## Emission and motion
+
+With the defaults (`rate`, `lifetime` and `speed` at 0), all `count` particles spawn at once at time 0 and stay still, which works for scattering rocks or foliage across terrain. Set `rate`, `lifetime` and `speed` to build a continuous emitter such as sparks or snow.
+
+- `rate` is the number of particles born per second. Particle `k` is born at `k / rate` seconds and respawns at a new emit point every `count / rate` seconds after.
+- `lifetime` is how many seconds a particle stays visible once born. `0` keeps it alive until it respawns (or forever when `rate` is 0). A `lifetime` longer than `count / rate` is cut short when the slot respawns.
+- `speed` moves each particle along its emit direction in world units per second, and `spread` (0° to 180°) tilts that direction randomly within a cone around the surface normal (or +Y with no surface).
+- `gravity` applies constant acceleration in the node's own space (`emit + velocity × age + gravity × age² / 2`), so `[0, -9.8, 0]` pulls particles down. `position` and `rotation` transform the whole system, including the surface, particles, emit direction and `gravity`.
+- `align_to_normal` points each particle's +Y along the surface normal where it was emitted, and `rotation_jitter` (0° to 180°) adds a random turn about a random axis.
+- `scale` picks each particle's uniform scale randomly between `[min, max]`, and `scale_over_life` interpolates a scale multiplier linearly from birth to the end of `lifetime`. Use an end value of 0 to fade particles out.
+
+## Surface sampling
+
+The `surface` scene only supplies emit points and is not drawn; wire it into a [`merge_3d`](merge-3d) as well if you want to render it. Each triangle emits in proportion to its world area, so flattened boxes, planes and [`image_plane_3d`](image-plane-3d) regions all emit evenly. Emit points follow the surface's transform on each frame. Skinned or morphed [`model_3d`](model-3d) meshes emit from their rest pose, and an [`instance_3d`](instance-3d) in `surface` emits from all its copies. A surface with zero area emits nothing.
+
+## Determinism and limits
+
+Every frame is computed directly from `seed`, the params, the surface and `time` (`frame / fps`), with no simulation history. Random frames render identically on their own, and [`motion_blur`](../processing/motion-blur) blurs particles along their motion. Each `particles_3d` counts once toward a scene's 100,000-object limit.
+
+Particles share `object`'s meshes and materials. Lights and cameras inside `object` are not copied. Particles draw together with no depth sorting between them. Because they are unsorted, `object` must be opaque or alpha-masked (`alpha_mode: "mask"`): blended surfaces and raster planes such as `image_plane_3d` fail the render. Fade particles with `scale_over_life` instead of opacity.
+
+A `particles_3d` can sit under an `instance_3d` with `count` 1, which acts like a group. More than one copy of a `particles_3d`, particles of particles, and emitting from a `particles_3d` all fail the render. Set `matte` to assign the particles to a named matte in [`render_3d`](render-3d) when the objects inside `object` do not name one of their own.
+
+<NodeReference type="particles_3d" />
+
+## Example
+
+Sparks emitted upward from a floor plane and pulled back down by gravity. The plane only supplies emit points and is not drawn:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "shape_3d",
+      "params": { "shape": "plane", "size": [3, 1, 3], "position": [0, -1, 0] }
+    },
+    {
+      "id": 2,
+      "type": "material_3d",
+      "params": { "color": "#ff9e3d", "emissive": 2, "unlit": true }
+    },
+    { "id": 3, "type": "shape_3d", "params": { "shape": "sphere", "size": [0.06, 0.06, 0.06] } },
+    {
+      "id": 4,
+      "type": "particles_3d",
+      "params": {
+        "count": 400,
+        "seed": 7,
+        "rate": 160,
+        "lifetime": 2.2,
+        "speed": 3.5,
+        "spread": 35,
+        "gravity": [0, -5, 0],
+        "scale": [0.6, 1.4],
+        "scale_over_life": [1, 0]
+      }
+    },
+    { "id": 5, "type": "camera_3d", "params": { "position": [0, 1.5, 5], "look_at": true } },
+    { "id": 6, "type": "merge_3d" },
+    { "id": 7, "type": "render_3d" },
+    { "id": 8, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 2, "to_node": 3, "to_port": "material" },
+    { "from_node": 1, "to_node": 4, "to_port": "surface" },
+    { "from_node": 3, "to_node": 4, "to_port": "object" },
+    { "from_node": 4, "to_node": 6, "to_port": "objects" },
+    { "from_node": 5, "to_node": 6, "to_port": "objects" },
+    { "from_node": 6, "to_node": 7, "to_port": "scene" },
+    { "from_node": 7, "to_node": 8, "to_port": "source" }
+  ]
+}
+```

@@ -1,24 +1,61 @@
 ---
 title: Preview to render
-description: Preview a composition in the browser, then render the same composition through your backend.
+description: Preview a composition in the browser with local files, validate and inspect it, then render the same composition through your backend.
 ---
 
-The browser preview and Lumiscia's GPU workers run the same Lumen engine on the same composition JSON. You build and preview a composition in the browser, then send it unchanged to your backend for the final render. Media is the main difference. The preview takes files directly, and a render reads uploaded media, which the composition names as `asset:<id>`.
+The browser preview and Lumiscia's GPU workers run the same Lumen engine on the same composition JSON. You build and preview a composition in the browser, then send it unchanged to your backend for the final render. Media is the main difference: the preview takes files directly, and a hosted render reads uploaded media named as `asset:<id>`.
 
 <Steps>
 <Step>
-### Preview with local files
+### Build and preview with local files
 
-Pass each file under the source name the composition uses, such as the `source` of its `media_in` node. The preview plays the composition with no uploads and no API key.
+Build the composition with `@lumiscia/lumen-shared` and pass each local file under the source name the composition uses. The preview plays with no uploads and no API key.
 
 ```tsx title="Editor.tsx"
 import { Player, createLumenPreview } from "@lumiscia/lumen-react";
-import type { LumenComposition } from "@lumiscia/lumen-shared";
+import { Composition, nodes as n } from "@lumiscia/lumen-shared";
+import { useMemo } from "react";
 
 const preview = createLumenPreview();
 
-export function Editor({ composition, file }: { composition: LumenComposition; file: File }) {
-  return <Player preview={preview} composition={composition} media={{ hero: file }} />;
+export function Editor({ file }: { file: File }) {
+  const composition = useMemo(
+    () =>
+      new Composition({
+        renderSettings: { width: 1280, height: 720 },
+        timeline: { fps: 30, durationFrames: 90 },
+      })
+        .addOutput(
+          n.raster_multimerge({
+            layers: [
+              n.media_in({ kind: "image", source: "hero" }),
+              n.render_2d({
+                drawing: n.fill_2d({
+                  geometry: n.shape_2d({
+                    geometry_kind: "rectangle",
+                    width: 240,
+                    height: 8,
+                    border_radius: 4,
+                    position: [80, 620],
+                  }),
+                  paint: "#38bdf8",
+                }),
+              }),
+            ],
+          }),
+        )
+        .toJSON(),
+    [],
+  );
+
+  return (
+    <Player
+      preview={preview}
+      composition={composition}
+      media={{ hero: file }}
+      range={{ start: 0, end: 90 }}
+    />
+  );
 }
 ```
 
@@ -36,7 +73,7 @@ Then name the upload in the composition as `asset:<id>`, which `assetSource(uplo
 <Step>
 ### Render from your backend
 
-Send the composition JSON to your backend, and render there with `@lumiscia/lumen-sdk`.
+Send the composition JSON to your backend, and submit it with `@lumiscia/lumen-sdk`.
 
 ```ts title="render.ts"
 import { Lumen, type LumenComposition } from "@lumiscia/lumen-sdk";
@@ -53,41 +90,53 @@ export async function renderEdit(composition: LumenComposition) {
 }
 ```
 
-`render()` returns the queued `Render` and throws a `LumenError` if the API rejects the composition. To render a still of one frame instead of a video, add `output: { format: "png", frames: { start: 45 } }` to the options. See [Output](../how-it-works#output) for the formats, alpha and 10-bit video. In a Cloudflare Worker, import from `@lumiscia/lumen-sdk` as well, and read the key from the Worker's environment.
+`POST /v1/renders` returns `202`, and `render()` returns the queued `Render` (or a recent cached render with `cached: true` if an identical uncancelled request was submitted within 5 minutes) and throws a `LumenError` if the API rejects the composition. To render a single still frame instead of a video, pass `output: { format: "png", frames: { start: 45 } }`. See [Output](../how-it-works#output) for formats, alpha and 10-bit video. In a Cloudflare Worker, import from `@lumiscia/lumen-sdk` as well and read the key from the Worker's environment.
 
 </Step>
 <Step>
 ### Wait for the result
 
-Wait with `waitForRender(id, { onProgress })`, poll `getRender(id)`, or receive a [webhook](webhooks) when it finishes. `waitForRender` resolves with the succeeded `Render`, whose `url` is always set, and throws a `LumenError` if the render fails. Download the artifact with `lumen.download(render)`, which returns a `Response`. See the [Node SDK](../sdks/node).
+Wait with `waitForRender(id, { onProgress })`, poll `getRender(id)`, or receive a [webhook](webhooks) when it finishes. `waitForRender` resolves with the succeeded `Render`, whose `url` is always set, and throws a `LumenError` if the render fails or is cancelled (`render_cancelled`). Cancelled renders send no webhook. Download the artifact with `lumen.download(render)`, which returns a `Response`. See the [Node SDK](../sdks/node).
 
 </Step>
 </Steps>
 
 ## What to check before rendering
 
-- Every source name the preview resolves is an `asset:<id>` the render can read.
-- Every upload it names has the `status` `validated`, and hasn't expired.
-- The composition has the size, frame rate and duration you want, within your plan's limits.
-- Text uses fonts the render has. Lumen bundles one font, Roboto, and a font you pass in the preview's `fonts` isn't part of the render request, so text in another family can look different in the render.
+- Every source name the preview resolves is an `asset:<id>` the render can read (or a manifest alias for images, video and audio).
+- Every upload it names has `status: "validated"` and has not expired.
+- The composition fits your plan's resolution and length limits and uses hosted-supported outputs (hosted renders do not accept `.glb`, `.hdr`, `.exr` or `.cube` uploads, and reject `av1`, `webm` and image sequences).
+- Custom fonts are uploaded and referenced as `asset:<id>` in `font_family` (see [Fonts](media-sources#fonts)). Lumen bundles Roboto; fonts passed only to the preview's `fonts` map are not sent with a render request.
 
-The preview reports a composition the engine rejects through its `onError` and the state's `error`, with the same diagnostics a render would return. To check a composition without playing it, call `check` from `@lumiscia/lumen-bindings`, with the font families the render will have:
+The preview reports compositions the engine rejects through `onError` and the state's `error`, with the same diagnostics a render returns. If you already have a `LumenPreviewSession`, call its worker-backed `check()` and `evaluate()` methods directly (no loaded composition required):
 
 ```ts
-import { loadLumenBindings } from "@lumiscia/lumen-bindings";
+const diagnostics = await session.check(composition, []);
+const errors = diagnostics.filter((d) => d.severity === "error");
 
-const { check } = await loadLumenBindings();
+const evaluated = await session.evaluate(composition, {
+  frame: 30,
+  nodes: [1],
+});
+```
+
+To check or evaluate a composition without mounting a preview session, load the bindings from `@lumiscia/lumen-preview/bindings` in the browser (or `@lumiscia/lumen-preview/node` in Node):
+
+```ts
+import { loadLumenBindings } from "@lumiscia/lumen-preview/bindings";
+
+const { check, evaluate } = await loadLumenBindings();
 const diagnostics = check(JSON.stringify(composition), []);
 const errors = diagnostics.filter((diagnostic) => diagnostic.severity === "error");
 ```
 
-With no families listed, any text not in Roboto gets a `font.fallback` warning. See [Check a composition](../sdks/browser#check-a-composition).
+With no font families listed, any text not in Roboto emits a `font.fallback` warning. See [Check a composition](../sdks/browser#check-a-composition).
 
-## Colour in preview and render
+## Color in preview and render
 
-The preview converts colour as a render does: it composites in linear light, follows images' embedded colour profiles, and converts BT.2020, Display P3 and HDR video to SDR BT.709. It is close but not pixel-identical:
+Both the preview and renders follow the composition's `blend_space` (`linear` by default, or `srgb`), apply embedded image color profiles, and convert BT.2020, Display P3 and HDR video to SDR BT.709. Output is close, though not pixel-identical:
 
-- The browser decodes images at 8 bits and clips colour outside sRGB, where a render keeps 16-bit depth and wide-gamut colour for effects such as `exposure` to bring back.
+- The browser decodes images at 8 bits and clips color outside sRGB, whereas a render keeps 16-bit depth and wide-gamut color for effects such as `exposure` to recover.
 - Each browser's decoder rounds differently, so an image can differ from a render, and between browsers, by a code value or so.
-- Where alpha is low, colour in images and video frames comes back coarsely rounded, because they pass through an 8-bit canvas.
+- Where alpha is low, color in images and video frames comes back coarsely rounded because they pass through an 8-bit canvas.
 - Video frames the browser hands over as RGB in other primaries are converted by the browser, which decides how HDR looks.

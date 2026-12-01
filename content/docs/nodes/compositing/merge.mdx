@@ -5,9 +5,11 @@ description: Composites an overlay raster over a base raster.
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`merge` draws an `overlay` raster over a `base` raster, optionally through a `mask`. Use it for one foreground layer, and `raster_multimerge` for longer stacks.
+`merge` draws an `overlay` raster over a `base` raster, optionally through a `mask`. Use it for one foreground layer, and [`raster_multimerge`](raster-multimerge) for longer stacks.
 
-`normal` composites in linear light. Every other blend mode, such as `multiply` or `screen`, applies its formula to the sRGB-encoded colours, then composites the result in linear light. With a `mask`, `mask_mode` picks whether its alpha or its linear luminance masks the overlay.
+`normal` composites in the composition's `blend_space` (`linear` by default, or `srgb`). Every other blend mode, such as `multiply` or `screen`, applies its formula to sRGB-encoded colors, then composites the result in `blend_space`. Set top-level `blend_space` to `"srgb"` to match browser compositing.
+
+With a `mask`, `mask_mode` selects which channel controls overlay visibility: `alpha`, `luma`, `red`, `green`, or `blue`. Use `red`, `green` or `blue` to read one channel of a [`render_3d`](../scene/render-3d) `matte` output.
 
 <NodeReference type="merge" />
 

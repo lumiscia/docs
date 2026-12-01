@@ -15,7 +15,7 @@ Lumiscia renders video from JSON compositions on hosted GPUs. You send a composi
 
 ### Get an API key
 
-Sign up at [lumiscia.com](https://lumiscia.com) and create a key on the API keys page of the dashboard. The Free plan adds $5 of credit each month, enough for about 100 typical 30-second renders. See [Pricing](pricing#estimating-cost).
+Sign up at [lumiscia.com](https://lumiscia.com) and create a key on the API keys page of the dashboard. Creating a first workspace requires private-beta approval, so join the [waitlist](https://lumiscia.com/waitlist) if your email is not approved yet. Workspaces start on the Pay as you go plan ($0 per month), and your first workspace receives a one-time $5 trial credit when your email is verified, enough for about 125 typical 30-second renders. See [Pricing](pricing#estimating-cost).
 
 A key is live or test. A test key's renders skip the GPU, cost nothing, and finish after about 10 seconds with a sample video, so start with one while you wire up your code, then switch to a live key.
 
@@ -43,20 +43,15 @@ A composition sets the timeline, the output size, and a graph of nodes. This one
 
 ```ts title="render.mts"
 import { writeFile } from "node:fs/promises";
-import { Lumen, type LumenComposition } from "@lumiscia/lumen-sdk";
+import { Composition, Lumen, nodes as n } from "@lumiscia/lumen-sdk";
 
-const composition: LumenComposition = {
-  timeline: { fps: 30, duration_frames: 90 },
-  render_settings: { width: 1280, height: 720 },
-  nodes: [
-    { id: 1, type: "background", params: { paint: [18, 24, 32, 255] } },
-    { id: 2, type: "media_output" },
-  ],
-  connections: [{ from_node: 1, to_node: 2, to_port: "source" }],
-};
+const composition = new Composition({
+  timeline: { fps: 30, durationFrames: 90 },
+  renderSettings: { width: 1280, height: 720 },
+}).addOutput(n.background({ paint: [18, 24, 32, 255] }));
 ```
 
-The `background` node outputs a frame filled with `paint`. Its `width` and `height` default to 0, which matches the composition size. The connection feeds that frame into `media_output`, the node every composition ends at.
+The `background` node outputs a frame filled with `paint`. Its `width` and `height` default to 0, which matches the composition size. `addOutput()` connects that frame to `media_output`, the node every composition ends at. You can also pass plain [composition JSON](composition-format), where the timeline field is `duration_frames`.
 
 </Step>
 <Step>
@@ -92,7 +87,7 @@ const artifact = await lumen.download(done);
 await writeFile("render.mp4", Buffer.from(await artifact.arrayBuffer()));
 ```
 
-`waitForRender()` follows the render's progress and throws if the render fails. Run the script with Node.js 22.18 or later, which runs TypeScript files directly:
+`waitForRender()` follows the render's progress and throws if the render fails or is cancelled. Run the script with Node.js 22.18 or later, which runs TypeScript files directly:
 
 ```bash
 node render.mts
@@ -107,21 +102,25 @@ To use an image or video, upload it and name the upload in a `media_in` node's `
 
 ```ts
 import { readFile } from "node:fs/promises";
-import { assetSource } from "@lumiscia/lumen-sdk";
+import { Composition, assetSource, nodes as n } from "@lumiscia/lumen-sdk";
 
 const hero = await lumen.uploadMedia({
   body: await readFile("hero.png"),
   fileName: "hero.png",
 });
 
-composition.nodes.push({
-  id: 3,
-  type: "media_in",
-  params: { kind: "image", source: assetSource(hero) },
-});
+const composition = new Composition({
+  timeline: { fps: 30, durationFrames: 90 },
+  renderSettings: { width: 1280, height: 720 },
+}).addOutput(
+  n.merge({
+    base: n.background({ paint: [18, 24, 32, 255] }),
+    overlay: n.media_in({ kind: "image", source: assetSource(hero) }),
+  }),
+);
 ```
 
-Connect the node's `output` port like any other source, then render the composition as before.
+Pass `composition` to `lumen.render(composition)` as before.
 
 A render can use the media once its `status` is `validated`. `uploadMedia()` returns after Lumiscia has probed the file, so check `status` before you render. Uploads expire after 24 hours, so upload media shortly before you render it. See [Media sources](guides/media-sources) for video, audio, fonts, URL ingest, and large files.
 

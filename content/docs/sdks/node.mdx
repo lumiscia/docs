@@ -3,7 +3,7 @@ title: Node.js
 description: Upload media, create renders, wait for them, and download artifacts from Node.js.
 ---
 
-`@lumiscia/lumen-sdk` is the TypeScript client for the Lumiscia API. It sends your API key with every request, so use it only from trusted server code. It needs Node.js 22 or later, and the same import works in [Cloudflare Workers](cloudflare). The same client also talks to a [self-hosted `lumen-server`](../open-source/self-hosting#use-the-sdk).
+`@lumiscia/lumen-sdk` is the TypeScript client for the Lumiscia API. It has a single root entry point (`.`) that runs on Node.js 22 or later and [Cloudflare Workers](cloudflare). It sends your API key with every request, so use it only from trusted server code. The same client also talks to a [self-hosted `lumen-server`](../open-source/self-hosting#use-the-sdk).
 
 ```bash
 npm install @lumiscia/lumen-sdk
@@ -39,7 +39,7 @@ const hero = await lumen.uploadMedia({
 });
 ```
 
-`body` takes a `Blob` or `File`, a `Buffer` or other `BufferSource`, or a web `ReadableStream`. A `File` or a `Blob` with a type needs nothing else. A buffer takes its type from `contentType`, or from a `fileName` with a known extension such as `.png`, `.mp4`, `.wav`, `.ttf` or `.glb`, and a stream also needs `sizeBytes`. If no content type can be found, `uploadMedia` sends `application/octet-stream`, since the host reads the file's bytes to tell what it is. Lumiscia takes images, video, audio and TrueType or OpenType fonts, and rejects models, environment maps and LUTs (see [What you can upload](../guides/media-sources#what-you-can-upload)).
+`body` takes a `Blob` or `File`, a `Buffer` or other `BufferSource`, or a web `ReadableStream`. A `File` or a `Blob` with a type needs nothing else. A buffer takes its type from `contentType`, or from a `fileName` with a known extension such as `.png`, `.mp4`, `.wav`, `.ttf`, or `.glb`, and a stream also needs `sizeBytes`. If no content type can be found, `uploadMedia` sends `application/octet-stream`, since the host reads the file's bytes to tell what it is. Lumiscia takes images, video, audio, and TrueType or OpenType fonts, and rejects models, environment maps, and LUTs (see [What you can upload](../guides/media-sources#what-you-can-upload)).
 
 Bodies over 64 MiB and every stream go up in 8 MiB parts, and anything smaller in one request. For a large file, `openAsBlob` from `node:fs` gives a `Blob` that is read as it uploads:
 
@@ -63,7 +63,7 @@ const plate = await lumen.createUrlMedia({
 
 Both return the media record. A render can only use media whose `status` is `"validated"`, and only until its `expiresAt` time. Uploads and URL ingest both run validation before they return, but if the validator is unavailable or a probe fails with a retriable error, `status` stays `"uploaded"`. Check `status` before you render.
 
-Once a file has been opened, the record also has its `kind` (`image`, `video`, `audio`, `font`, `model` or `environment`) and a `metadata` object with what was found: `width` and `height` for images, video and environment maps, `durationMs`, `fps`, `codec` and the rest for video and audio, `families` and `faces` for fonts, and for a glTF model the `animations`, `materials` and `cameras` that a [`model_3d`](../nodes/scene/model-3d) selects by name or index. Lumiscia's media records have no `kind` or `metadata`.
+On hosted Lumiscia, once `status` is `"validated"`, the media record populates `kind` (`image`, `video`, `audio`, or `font`; `null` before validation), while `metadata` is always `null`. On self-hosted `lumen-server`, `kind` can also be `model` or `environment`, and `metadata` holds what the decoders found (`width` and `height` for images, video, and environment maps; `durationMs`, `fps`, and `codec` for video and audio; `families` and `faces` for fonts; `animations`, `materials`, and `cameras` for a glTF model).
 
 See [Media sources](../guides/media-sources) for how renders reference media.
 
@@ -86,7 +86,7 @@ const plate = await lumen.createUrlMedia({
 
 const composition = new Composition({
   renderSettings: { width: 1280, height: 720 },
-  timeline: { fps: 30, durationSeconds: 3 },
+  timeline: { fps: 30, durationFrames: 90 },
 }).addOutput(n.media_in({ kind: "image", source: assetSource(plate) }));
 
 const render = await lumen.render(composition);
@@ -94,45 +94,48 @@ const render = await lumen.render(composition);
 console.log("Render created:", render.id, render.cached ? "(cached)" : "");
 ```
 
-`render` accepts a `Composition`, plain [composition JSON](../composition-format), or any object with a `toJSON()` that returns it, and returns the queued [render](#read-a-render). Its options:
+`render` accepts a `Composition`, plain [composition JSON](../composition-format), or any object with a `toJSON()` that returns it, and returns the queued [render](#read-a-render). Hosted `POST /v1/renders` always responds with HTTP `202`, whether `cached` is `true` or `false`. Its options:
 
 | Option           | Description                                                                                                                                                                          |
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `media`          | Manifest of alias to a string the host resolves, sent as the request's `media`. Defaults to `{}`. Name uploads with `assetSource` instead.                                           |
-| `webhookUrl`     | HTTPS URL that receives `render.succeeded` or `render.failed`. See [Webhooks](../guides/webhooks).                                                                                   |
-| `output`         | What to render: a video, a still or an image sequence, and which frames. See [Choose the output](#choose-the-output). Defaults to an MP4 of the whole timeline.                      |
-| `quality`        | A quality preset name. Every host defines `draft`, `standard`, `high` and `lossless`.                                                                                                |
-| `codec`          | `h264`, `hevc` or `av1` in an `mp4`, `prores` in a `mov`, or `vp9` in a `webm`.                                                                                                      |
-| `bitDepth`       | `8` or `10`. 10 bits work with `hevc` and `av1`, and ProRes is always 10-bit.                                                                                                        |
-| `alpha`          | `true` keeps transparency as an alpha channel, in a `mov` (ProRes 4444) or a `webm` (VP9).                                                                                           |
+| `webhookUrl`     | HTTPS URL that receives `render.succeeded` or `render.failed`. Cancelled renders send no webhook. See [Webhooks](../guides/webhooks).                                                |
+| `output`         | What to render: a video, a still, or (on self-hosted `lumen-server`) an image sequence, and which frames. See [Choose the output](#choose-the-output). Defaults to an MP4.           |
+| `quality`        | A quality preset name. Every host defines `draft`, `standard`, `high`, and `lossless`.                                                                                               |
+| `codec`          | On Lumiscia: `h264` or `hevc` in `mp4`, or `prores` in `mov`. Self-hosted `lumen-server` also supports `av1` in `mp4` and `vp9` in `webm`.                                           |
+| `bitDepth`       | `8` or `10`. On Lumiscia, 10-bit works with `hevc` and `prores` (ProRes is always 10-bit). Self-hosted `lumen-server` also allows 10-bit `av1`.                                      |
+| `alpha`          | `true` keeps transparency as an alpha channel: in `mov` (ProRes 4444) on Lumiscia, and also in `webm` (VP9) on self-hosted `lumen-server`.                                           |
 | `signal`         | `AbortSignal` for the request.                                                                                                                                                       |
 | `idempotencyKey` | Sent as an `idempotency-key` header, so a retry with the same key never creates a second render. `lumen-server` ignores it. See [Billing in the API](../pricing#billing-in-the-api). |
 
-A composition holds no encoding settings, so these options are the only place to set `quality`, `codec`, `bitDepth` and `alpha`. They apply to video outputs only. A host that can't serve one rejects the render instead of rendering something else, so alpha in an MP4, or 10 bits with `h264`, is an error.
+A composition holds no encoding settings, so these options are the only place to set `quality`, `codec`, `bitDepth`, and `alpha`. They apply to video outputs only. A host that can't serve one rejects the render instead of rendering something else, so alpha in an MP4, or 10 bits with `h264`, is an error.
+
+`render()` does not expose the hosted `priority` field. To submit a batch render (`priority: "batch"`), call `POST /v1/renders` directly over HTTP.
 
 <Callout type="info" title="On Lumiscia">
-  Lumiscia renders `mp4`, `mov`, `png` and `jpeg` outputs, with alpha, 10-bit and `frames` ranges
-  where the format holds them. It rejects `webm`, `png_sequence`, `jpeg_sequence` and any
-  combination a format can't hold with a `422`, before the render is queued or charged. WebM and
+  Lumiscia renders `mp4` (`h264` or `hevc`), `mov` (`prores`), `png`, and `jpeg` outputs, with alpha
+  in `mov`, 10-bit in `hevc` and `prores`, and `frames` ranges. It rejects `av1` and `vp9` with `422
+  invalid_quality`, and rejects `webm`, `png_sequence`, `jpeg_sequence`, and unsupported format
+  combinations with `422 invalid_output`, before the render is queued or charged. AV1, WebM, and
   image sequences work with a [self-hosted `lumen-server`](../open-source/self-hosting#output). See
   [Output](../how-it-works#output) for the combinations and limits.
 </Callout>
 
-If you send the same request body (composition, media manifest, `webhookUrl` and encoding options) within 5 minutes, the API returns the existing render with `cached: true` and doesn't start a new one.
+If you send the same request body (composition, media manifest, `webhookUrl`, and encoding options) within 5 minutes, the API returns HTTP `202` with `cached: true` and the existing render instead of starting a new one. Cancelled renders are never reused by the cache.
 
 ## Choose the output
 
 `output` takes a `format`, the `frames` to render, and `jpegQuality` for JPEG formats:
 
-| `format`        | Artifact                                                                                              |
-| --------------- | ----------------------------------------------------------------------------------------------------- |
-| `mp4`           | The default. A video in `h264`, `hevc` or `av1`, with the composition's audio cut to the same frames. |
-| `mov`           | A ProRes 4444 video with AAC audio.                                                                   |
-| `webm`          | A VP9 video with Opus audio.                                                                          |
-| `png`           | One frame, with its transparency.                                                                     |
-| `jpeg`          | One opaque frame, with transparent pixels over black. `jpegQuality` is 1 to 100, 90 by default.       |
-| `png_sequence`  | A ZIP of one PNG per frame, named `frame_0000.png` and up with the timeline's frame numbers.          |
-| `jpeg_sequence` | The same with JPEG files.                                                                             |
+| `format`        | Artifact                                                                                                                      | Availability        |
+| --------------- | ----------------------------------------------------------------------------------------------------------------------------- | ------------------- |
+| `mp4`           | The default. A video in `h264` or `hevc` (plus `av1` on `lumen-server`), with the composition's audio cut to the same frames. | Lumiscia and local  |
+| `mov`           | A ProRes 4444 video with AAC audio. Supports `alpha: true`.                                                                   | Lumiscia and local  |
+| `png`           | One frame, with its transparency.                                                                                             | Lumiscia and local  |
+| `jpeg`          | One opaque frame, with transparent pixels over black. `jpegQuality` is 1 to 100, 90 by default.                               | Lumiscia and local  |
+| `webm`          | A VP9 video with Opus audio. Supports `alpha: true`.                                                                          | `lumen-server` only |
+| `png_sequence`  | A ZIP of one PNG per frame, named `frame_0000.png` and up with the timeline's frame numbers.                                  | `lumen-server` only |
+| `jpeg_sequence` | The same with JPEG files.                                                                                                     | `lumen-server` only |
 
 `frames` is `{ start, end }` in the composition's frames, with `end` not included. `start` defaults to 0 and `end` to the end of the timeline. A still renders the frame at `start`. A video or sequence of a range starts at time 0.
 
@@ -163,54 +166,60 @@ const artifact = await lumen.download(done);
 await writeFile(`${done.id}.mp4`, Buffer.from(await artifact.arrayBuffer()));
 ```
 
-`waitForRender` reads `GET /renders/:id/progress`, and between reads holds the render's WebSocket open for up to a minute to hear about progress sooner. When sockets fail, it reads the render every 5 to 30 seconds instead. Browsers can't send the socket's `Authorization` header, so there it only reads. `onProgress` receives `{ id, status, progress }`, with `progress` from 0 to 1, whenever the status or progress changes, and never goes backwards.
+`waitForRender` reads `GET /renders/:id/progress`, and between reads holds the render's WebSocket open for up to a minute to hear about progress and `render.succeeded` events sooner. When sockets fail, or when a host emits an older completion event name, it falls back to polling `/progress` every 5 to 30 seconds. Browsers can't send the socket's `Authorization` header, so there it only polls. `onProgress` receives `{ id, status, progress }`, with `progress` from 0 to 1, whenever the status or progress changes, and never goes backwards.
 
-A rate limit never ends a wait. Every wait on the same `Lumen` client holds off for the API's `Retry-After`, or a growing delay without one. Server errors and network failures are retried with backoff, and end the wait only after ten minutes without a successful read. A 401 or 404 throws at once. Abort `signal` to stop waiting. To follow many renders at once, use [webhooks](../guides/webhooks) instead.
+A rate limit never ends a wait. Every wait on the same `Lumen` client backs off after a rate limit. Server errors and network failures are retried with backoff, and end the wait only after ten minutes without a successful read. A 401 or 404 throws at once. Abort `signal` to stop waiting. To follow many renders at once, use [webhooks](../guides/webhooks) instead.
 
 `download` returns the `Response` for the render's `url`, and sends your API key only when that URL is on the API's origin. Its `Content-Type` and `Content-Disposition` filename say what the artifact is. Given an id, it reads the render first, and throws `render_not_ready` if the render has no artifact yet.
 
 ## Cancel a render
 
-`cancelRender(id)` asks the server to stop a render and returns it. It calls `POST /renders/:id/cancel`, a route of [`lumen-server`](../open-source/self-hosting#cancel-a-render). A queued render comes back `cancelled`. A running one comes back `processing` and stops at its next frame, so follow it with `waitForRender`, which then throws a `LumenError` with the code `render_cancelled`:
+`cancelRender(id)` asks the server to stop a render via `POST /renders/:id/cancel` and returns the updated render.
+
+On hosted Lumiscia, cancelling an unfinished render normally transitions it immediately to `status: "cancelled"` with `error: { code: "render_cancelled", message: "the render was cancelled", retryable: false }`, returns HTTP `200`, charges `$0`, and sends no webhook. If the render is still `queued` or `processing` after the call (or on self-hosted `lumen-server` when a render is actively running), the server returns `202` and stops at its next frame; follow it with `waitForRender`, which then throws a `LumenError` with the code `render_cancelled`:
 
 ```ts
 import { LumenError } from "@lumiscia/lumen-sdk";
 
-await lumen.cancelRender(render.id);
-try {
-  await lumen.waitForRender(render);
-} catch (error) {
-  if (!(error instanceof LumenError && error.code === "render_cancelled")) throw error;
+const cancelled = await lumen.cancelRender(render.id);
+if (cancelled.status === "queued" || cancelled.status === "processing") {
+  try {
+    await lumen.waitForRender(cancelled);
+  } catch (error) {
+    if (!(error instanceof LumenError && error.code === "render_cancelled")) throw error;
+  }
 }
 ```
 
-A render that has already ended is returned as it is, and one that finishes while the request is in flight can still end `succeeded`. Lumiscia has no cancel route, so there `cancelRender` throws a `LumenError` with the status `404` and the code `route_not_found`.
+A render that has already ended returns `200` unchanged, and one that finishes while the cancel request is in flight can still end `succeeded`.
 
 ## Read a render
 
-`render`, `getRender`, `cancelRender` and `waitForRender` all return a `Render`. It is a union on `status`: a `succeeded` render (`SucceededRender`) has `url`, a `failed` or `cancelled` one (`FailedRender`) has `error`, and a `queued` or `processing` one has neither.
+`render`, `getRender`, `cancelRender`, and `waitForRender` all return a `Render`. It is a union on `status`: a `succeeded` render (`SucceededRender`) has `url`, a `failed` or `cancelled` one (`FailedRender`) has `error`, and a `queued` or `processing` one has neither.
 
 ```ts
 const current = await lumen.getRender(render.id);
-if (current.status === "succeeded") console.log(current.url);
+if (current.status === "succeeded") console.log(current.url, current.outputExpiresAt);
 if (current.status === "failed") console.error(current.error.code, current.error.message);
 ```
 
-| Field             | Description                                                                       |
-| ----------------- | --------------------------------------------------------------------------------- |
-| `id`              | The render id.                                                                    |
-| `status`          | `queued`, `processing`, `succeeded`, `failed`, or `cancelled`.                    |
-| `progress`        | From 0 to 1, and 0 when the API reports none.                                     |
-| `url`             | Absolute URL of the artifact, when `status` is `succeeded`.                       |
-| `error`           | `{ code, message, retryable, media? }`, when `status` is `failed` or `cancelled`. |
-| `cached`          | Set by `render`: whether an earlier identical request answered this one.          |
-| `costMicros`      | Render cost in millionths of a US dollar.                                         |
-| `durationMs`      | How long rendering took, in milliseconds, once the render has succeeded.          |
-| `outputBytes`     | The artifact's size in bytes, once the render has succeeded.                      |
-| `outputExpiresAt` | When the artifact expires. `download` fails after that time.                      |
-| `createdAt`       | When the render was created.                                                      |
-| `inputHash`       | Hash of the render's input. Include it when you report a problem.                 |
-| `organizationId`  | The workspace that owns the render.                                               |
+| Field             | Description                                                                                    |
+| ----------------- | ---------------------------------------------------------------------------------------------- |
+| `id`              | The render id.                                                                                 |
+| `status`          | `queued`, `processing`, `succeeded`, `failed`, or `cancelled`.                                 |
+| `progress`        | From 0 to 0.99 while rendering, and 1 once `status` is `succeeded`.                            |
+| `url`             | Absolute URL of the artifact, when `status` is `succeeded`.                                    |
+| `error`           | `{ code, message, retryable, media? }`, when `status` is `failed` or `cancelled`.              |
+| `cached`          | Set by `render`: whether an earlier identical request answered this one.                       |
+| `costMicros`      | Render cost in millionths of a US dollar (`0` until `succeeded`, and `0` if failed/cancelled). |
+| `durationMs`      | How long rendering took, in milliseconds, once the render has succeeded.                       |
+| `outputBytes`     | The artifact's size in bytes, once the render has succeeded.                                   |
+| `outputExpiresAt` | When the artifact expires. `download` fails after that time.                                   |
+| `createdAt`       | When the render was created.                                                                   |
+| `inputHash`       | Hash of the render's input. Include it when you report a problem.                              |
+| `organizationId`  | The workspace that owns the render.                                                            |
+
+The raw HTTP response has more fields, such as `priority`, `warnings`, and `startedAt`. See [Rendering](../how-it-works#rendering).
 
 ## Methods
 
@@ -227,13 +236,13 @@ if (current.status === "failed") console.error(current.error.code, current.error
 | `getMedia(media, { signal }?)`                       | Media record      | `GET /media/:id`                                               |
 | `deleteMedia(media, { signal }?)`                    | Nothing           | `DELETE /media/:id`                                            |
 
-`check` returns `{ ok, diagnostics }` without creating a render; see [Check before you render](../how-it-works#check-before-you-render). `getMedia` and `deleteMedia` take a media record, its id, or its `asset:<id>`. A media record is a `Media`.
+`check` sends `composition` and optional `media` (not output options) and returns `{ ok, diagnostics }` without creating a render; see [Check before you render](../how-it-works#check-before-you-render). `getMedia` and `deleteMedia` take a media record, its id, or its `asset:<id>`. A media record is a `Media`. To download validated media bytes from `GET /v1/media/:id/content`, call the HTTP route directly with your API key.
 
-`uploadMedia` takes `body`, `fileName`, `contentType`, `sizeBytes`, and `signal`. Without `contentType`, it uses the blob's type, then the file name's extension, then `application/octet-stream`. It tries each part of a multipart upload up to three times when the connection drops, or the API answers `5xx`, `429` or `409` with `upload_part_in_progress`, waiting the `Retry-After` the API gives, or 0.5 s and then 1 s. The package also exports `assetSource`, `outputFile`, [`verifyWebhook`](../guides/webhooks#verify-signatures), and everything in `@lumiscia/lumen-shared`, including `Composition`, `nodes` and the expression helpers.
+`uploadMedia` takes `body`, `fileName`, `contentType`, `sizeBytes`, and `signal`. Without `contentType`, it uses the blob's type, then the file name's extension, then `application/octet-stream`. It tries each part of a multipart upload up to three times when the connection drops, or the API answers `5xx`, `429`, or `409` with `upload_part_in_progress`. It waits 0.5 s, then 1 s, between attempts. The package also exports `assetSource`, `outputFile`, [`verifyWebhook`](../guides/webhooks#verify-signatures), `LumenWebhookError`, and everything in `@lumiscia/lumen-shared`, including `Composition`, `nodes`, and the expression helpers.
 
 ## Errors
 
-Every method throws a `LumenError` when a request fails or a render it waits on fails. An aborted `signal` rejects with the abort reason instead.
+Every method throws a `LumenError` when a request fails or a render it waits on fails or is cancelled. An aborted `signal` rejects with the abort reason instead.
 
 ```ts
 import { LumenError } from "@lumiscia/lumen-sdk";
@@ -243,23 +252,26 @@ try {
 } catch (error) {
   if (!(error instanceof LumenError)) throw error;
   console.error(error.code, error.message, error.requestId);
+  if (error.media) {
+    console.error(error.media.code, error.media.source, error.media.details);
+  }
   for (const { severity, code, path, message } of error.diagnostics) {
     console.error(`${severity} ${code} at ${path || "/"}: ${message}`);
   }
 }
 ```
 
-| Field          | Description                                                                                                        |
-| -------------- | ------------------------------------------------------------------------------------------------------------------ |
-| `code`         | The API's error code, or one the SDK sets (below).                                                                 |
-| `message`      | The API's error message. A validation error names the field or node that failed.                                   |
-| `status`       | The HTTP status, when the failure was a response.                                                                  |
-| `requestId`    | The API's request id, when it sent one. Include it when you contact support.                                       |
-| `renderId`     | The render the error is about, such as the one `waitForRender` was waiting on.                                     |
-| `retryable`    | Whether the server expects the same request to succeed if you retry it.                                            |
-| `retryAfterMs` | How long the API asked you to wait, from its `Retry-After` header.                                                 |
-| `diagnostics`  | When the server rejected the composition as invalid, what is wrong with it and where. Empty for every other error. |
-| `media`        | The media source that failed the request or render, when one did: its `code`, `source` and `details`.              |
+| Field          | Description                                                                                                                                |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| `code`         | The API's error code, or one the SDK sets (below).                                                                                         |
+| `message`      | The API's error message. A validation error names the field or node that failed.                                                           |
+| `status`       | The HTTP status, when the failure was a response.                                                                                          |
+| `requestId`    | The API's request id, when it sent one. Include it when you contact support.                                                               |
+| `renderId`     | The render the error is about, such as the one `waitForRender` was waiting on.                                                             |
+| `retryable`    | Whether the server expects the same request to succeed if you retry it.                                                                    |
+| `retryAfterMs` | Delay from a `Retry-After` header. A host that sends none, including `api.lumiscia.com`, gets the SDK's exponential backoff.               |
+| `diagnostics`  | Array of composition validation diagnostics when the server rejected a composition (or failed a render with diagnostics). Empty otherwise. |
+| `media`        | Structured failure for a media source when one caused the error: `{ code, source, details, wanted, found?, at?, limit?, actual? }`.        |
 
 Each diagnostic has a `severity` (`error` or `warning`), a stable `code` such as `node.unknown_param`, a JSON pointer `path` into the composition, the `node` id when there is one, and a `message`. New codes can appear in any release, so handle a code you don't know by its `severity`. [`lumen check`](../open-source/cli#lumen-check) reports the same diagnostics locally.
 

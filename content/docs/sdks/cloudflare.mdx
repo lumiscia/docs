@@ -3,7 +3,7 @@ title: Cloudflare Workers
 description: Use the Lumiscia SDK from Cloudflare Workers.
 ---
 
-In a Worker, import from `@lumiscia/lumen-sdk`, the same package and import as on [Node.js](node). The SDK uses only web APIs (`fetch`, Web Crypto, and a `fetch()` WebSocket upgrade), so it needs no Node.js compatibility flag.
+In a Worker, import from `@lumiscia/lumen-sdk`, the same single root entry point (`.`) as on [Node.js](node). The SDK uses only web APIs (`fetch`, Web Crypto, and a `fetch()` WebSocket upgrade), so it needs no Node.js compatibility flag.
 
 ```bash
 npm install @lumiscia/lumen-sdk
@@ -17,7 +17,7 @@ npx wrangler secret put LUMISCIA_API_KEY
 
 ## Create a render
 
-This Worker ingests an image from a URL, renders it for 3 seconds, and asks Lumiscia to call a webhook when the render finishes.
+This Worker ingests an image from a URL, renders it for 90 frames (3 seconds at 30 fps), and asks Lumiscia to call a webhook when the render finishes. Hosted `POST /v1/renders` always returns HTTP `202` (cached or uncached).
 
 ```ts title="src/index.ts"
 import { Composition, Lumen, assetSource } from "@lumiscia/lumen-sdk";
@@ -40,7 +40,7 @@ export default {
 
     const composition = new Composition({
       renderSettings: { width: 1280, height: 720 },
-      timeline: { fps: 30, durationSeconds: 3 },
+      timeline: { fps: 30, durationFrames: 90 },
     });
     const image = composition.addNode({
       type: "media_in",
@@ -57,10 +57,16 @@ export default {
 };
 ```
 
-`createUrlMedia` and `render` throw a `LumenError` if they fail. Catch it if you want to return your own error response.
+`createUrlMedia` and `render` throw a `LumenError` if they fail. It has `diagnostics` for composition errors and `media` for media failures. Catch it to return your own error response.
 
-## Follow a render
+On hosted Lumiscia, supported output formats are `mp4` (`h264` or `hevc`), `mov` (`prores`, with optional `alpha: true`), `png`, and `jpeg`. See [Choose the output](node#choose-the-output) for the full matrix.
 
-`waitForRender` works the same as on [Node.js](node#wait-for-a-render). In a Worker it opens the render's WebSocket with a `fetch()` upgrade, which closes when the invocation that opened it ends. For renders that outlast a request, set `webhookUrl` and handle the result in a [webhook](../guides/webhooks). `verifyWebhook` uses Web Crypto, so it checks signatures in a Worker too.
+## Follow or cancel a render
+
+`waitForRender` works the same as on [Node.js](node#wait-for-a-render). In a Worker it opens the render's WebSocket with a `fetch()` upgrade (listening for `render.succeeded` alongside `/progress` polling), which closes when the invocation that opened it ends. It resolves with a `SucceededRender` (with `url` and `outputExpiresAt`) or throws a `LumenError` if the render fails or is cancelled.
+
+For renders that outlast a request, set `webhookUrl` and handle `render.succeeded` and `render.failed` in a [webhook](../guides/webhooks). `verifyWebhook` uses Web Crypto, so it verifies signatures in a Worker too.
+
+To stop an active render, call `lumen.cancelRender(id)` (`POST /v1/renders/:id/cancel`). On hosted Lumiscia it normally returns `200` right away with `status: "cancelled"` and `error.code: "render_cancelled"`, charges `$0`, and sends no webhook.
 
 The SDK uses the `fetch` you pass in `LumenOptions`, or `globalThis.fetch`, for both API calls and the WebSocket upgrade.

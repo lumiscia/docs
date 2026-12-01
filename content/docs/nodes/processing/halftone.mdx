@@ -1,0 +1,28 @@
+---
+title: Halftone
+description: Redraws a raster as a canvas-anchored grid of dots or lines in ink on paper.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`halftone` redraws `source` as a print-screen grid of `round` dots or `line` bars in `ink` on `paper`. Each cell draws a dot or line sized to the darkness at its center. A flat color produces uniform dots, and black fills the cell.
+
+The grid is anchored to the canvas origin, so the pattern stays still when the source moves. Source alpha is preserved. Both `ink` and `paper` take a solid color or color expression only; passing a gradient fails [`check`](../../open-source/cli#lumen-check).
+
+<NodeReference type="halftone" />
+
+## Example
+
+```json
+{
+  "id": 1,
+  "type": "halftone",
+  "params": {
+    "pitch": 12,
+    "angle": -19,
+    "shape": "round",
+    "ink": [110, 28, 38, 255],
+    "paper": [120, 134, 150, 255]
+  }
+}
+```

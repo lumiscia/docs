@@ -13,7 +13,7 @@ The `lumenSchemaVersion` stays `"0.1.0"`.
 - Problems come back as a list of diagnostics, each with a stable `code` and a JSON pointer `path`, instead of one joined string. Messages lose their `composition structure validation failed:` prefix, so match on the `code`, not the message.
 - A composition nested more than 48 nodes deep fails with `render.too_deeply_nested`.
 - A font staged under a `media` alias now draws under the name the composition asks for. It used to load and then fall back silently.
-- Untagged video below 720 rows is read as BT.601, and from 720 rows as BT.709, in renders and in the preview. Some small videos change colour slightly.
+- Untagged video below 720 rows is read as BT.601, and from 720 rows as BT.709, in renders and in the preview. Some small videos change color slightly.
 - A render with no quality setting uses the `standard` preset instead of a 14 Mb/s target, so file sizes change. Set `render_settings.quality` to `draft`, `standard`, `high` or `lossless`, and `render_settings.codec` to `h264`, `hevc` or `av1`.
 
 ## Expressions

@@ -1,0 +1,71 @@
+---
+title: Shadow 2D
+description: Casts up to eight shadows beneath a 2D drawing.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`shadow_2d` casts up to 8 shadows for every drawable in its input `drawing`. All shadows draw beneath all drawables in the drawing rather than between them, in list order with the first lowest. Within each shadow, drawables follow the input drawing's order.
+
+## Shadow fields
+
+Each item in `shadows` is an object with five optional fields. Every field accepts a literal or an [expression](../../expressions), while the `shadows` list itself cannot be one expression.
+
+| Field     | Default          | Description                                                                                              |
+| --------- | ---------------- | -------------------------------------------------------------------------------------------------------- |
+| `color`   | `[0, 0, 0, 255]` | Plain solid shadow color (gradients are rejected).                                                       |
+| `offset`  | `[8, 8]`         | Offset in the drawing's pixels. `[0, 0]` produces a glow.                                                |
+| `opacity` | `0.5`            | Opacity multiplier (`0` to `1`). Multiplies the source paint's alpha, so transparent paint casts none.   |
+| `radius`  | `8`              | Softness in the drawing's pixels, matching a raster [`shadow`](../processing/shadow) of the same radius. |
+| `spread`  | `0`              | Pixels the outline grows before softening, or shrinks when negative.                                     |
+
+## Layering and nesting
+
+- Shadows of overlapping drawables composite over each other individually, so overlapping regions are darker than a single Gaussian shadow of their union.
+- A fill's shadow follows the filled outline, and a stroke's shadow follows the stroked band.
+- Nesting `shadow_2d` nodes combines them: offsets and spreads add, and radii combine as Gaussians.
+- Lengths are in the drawing's pixels, so an enclosing [`merge_2d`](merge-2d) or [`instance_2d`](instance-2d) scales offsets, softness, and spread.
+- Wrapping a clipped [`merge_2d`](merge-2d) casts the clipped drawing. See [Clipping](merge-2d#clipping).
+
+<NodeReference type="shadow_2d" />
+
+## Example
+
+A crisp offset shadow stacked over a soft ambient drop shadow:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "shape_2d",
+      "params": {
+        "geometry_kind": "rectangle",
+        "width": 280,
+        "height": 120,
+        "border_radius": 20,
+        "position": [500, 300]
+      }
+    },
+    { "id": 2, "type": "fill_2d", "params": { "paint": "#ffffff" } },
+    {
+      "id": 3,
+      "type": "shadow_2d",
+      "params": {
+        "shadows": [
+          { "color": "#000000", "offset": [0, 20], "opacity": 0.3, "radius": 24, "spread": -4 },
+          { "color": "#ee5b24", "offset": [6, 6], "opacity": 1, "radius": 0 }
+        ]
+      }
+    },
+    { "id": 4, "type": "render_2d" },
+    { "id": 5, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 2, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 3, "to_port": "drawing" },
+    { "from_node": 3, "to_node": 4, "to_port": "drawing" },
+    { "from_node": 4, "to_node": 5, "to_port": "source" }
+  ]
+}
+```

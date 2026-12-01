@@ -5,7 +5,9 @@ description: Composites a variadic stack of raster layers in order.
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`raster_multimerge` composites every raster connected to `layers` in connection order, with the first at the bottom. Use it for layer stacks instead of chaining `merge` nodes. `blend_mode` applies to every layer, with the same modes as [`merge`](merge).
+`raster_multimerge` composites every raster connected to `layers` in connection order, with the first layer as the base. Use it for layer stacks instead of chaining [`merge`](merge) nodes.
+
+`opacity` applies to each layer above the first (the base layer is used as is). `blend_mode` applies to every layer above the base with the same modes and `blend_space` behavior as [`merge`](merge).
 
 <NodeReference type="raster_multimerge" />
 

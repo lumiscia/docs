@@ -5,7 +5,9 @@ description: Applies a separable Gaussian blur to a raster.
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`blur` softens a raster with a Gaussian blur. Animate `radius` with an expression to pull focus in or out.
+`blur` softens a raster with a separable Gaussian blur. Fractional radii blend smoothly, and radii above about 588 look the same. Animate `radius` with an expression to pull focus in or out.
+
+`blur` averages color in the composition's `blend_space`. Set it to `srgb` to match browser blurs.
 
 <NodeReference type="blur" />
 

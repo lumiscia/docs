@@ -5,7 +5,7 @@ description: Blurs everything that moves in its source by rendering it at severa
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`motion_blur` renders its source at `samples` sub-frame times across a shutter of `shutter` degrees, centred on the frame, and averages them. It blurs any motion in the source, including motion the `motion_blur` param of `transform`, `shape`, `path` and `text` can't see: animated `width`, `height`, `font_size` and `border_radius`, path data, anything upstream of a `transform`, and motion inside video.
+`motion_blur` renders its source at `samples` sub-frame times across a shutter of `shutter` degrees, centered on the frame, and averages them. It blurs any motion in the source, including motion the `motion_blur` param of [`transform`](transform), [`corner_pin`](corner-pin), [`render_2d`](../vector/render-2d) and [`text`](../source/text) can't see: animated size, font size, border radius, path data, paints, anything upstream of a `transform`, and motion inside video.
 
 Each sample renders the whole source again, so render time grows with `samples`. Memory doesn't, because the samples share the same textures. `samples: 1` or `shutter: 0` renders the source once, unchanged. Samples are summed in 32-bit float and divided once, so a still source comes through unchanged at any sample count.
 

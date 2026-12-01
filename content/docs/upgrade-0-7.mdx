@@ -1,0 +1,345 @@
+---
+title: Upgrade to 0.7
+description: The breaking changes in the 0.7.0 release of Lumen, the TypeScript packages, the CLI, lumen-server and the Rust crates, and what to change.
+---
+
+Every `@lumiscia/lumen-*` package moved to 0.7.0 together, and `@lumiscia/lumen-bindings` merged into `@lumiscia/lumen-preview`. Upgrade all packages together, then work through the sections that apply to you. This guide covers every breaking change since `0.6.0-beta.3`. If you are coming from 0.5, start with [Upgrade to 0.6](upgrade-0-6).
+
+Run [`lumen check`](open-source/cli#lumen-check) on stored compositions first. It reports the schema version, removed nodes and params, and plain-color type errors with a code and path. The other changes below only show up as different output or as render-time diagnostics.
+
+## Compositions
+
+### Schema version
+
+Lumen 0.7 reads `"0.7"`, or a full version of that line such as `"0.7.0"`, and rejects `"0.6"` with `document.schema_version`. Update stored compositions:
+
+<Tabs items={["0.6", "0.7"]}>
+<Tab value="0.6">
+
+```json
+{ "lumenSchemaVersion": "0.6" }
+```
+
+</Tab>
+<Tab value="0.7">
+
+```json
+{ "lumenSchemaVersion": "0.7" }
+```
+
+</Tab>
+</Tabs>
+
+A composition without the field is read as the engine's own version. `Composition.toJSON()` writes `"0.7"` automatically. See [Schema version](composition-format#schema-version).
+
+### 2D vector nodes (`path` and `shape` removed)
+
+The raster `path` and `shape` nodes are removed and fail `check` with `node.unknown_type`, along with `$defs/repeat` (and the TypeScript `Repeat` type). Replace them with the 2D vector pipeline: build geometry with [`path_2d`](nodes/vector/path-2d) or [`shape_2d`](nodes/vector/shape-2d), style it with [`fill_2d`](nodes/vector/fill-2d) and [`stroke_2d`](nodes/vector/stroke-2d), combine or repeat drawings with [`merge_2d`](nodes/vector/merge-2d) and [`instance_2d`](nodes/vector/instance-2d), and rasterize with [`render_2d`](nodes/vector/render-2d).
+
+Keep the old `path` or `shape` node's `id` on the replacement `render_2d` so downstream connections stay unchanged:
+
+<Tabs items={["0.6", "0.7"]}>
+<Tab value="0.6">
+
+```json
+{
+  "nodes": [
+    {
+      "id": 2,
+      "type": "shape",
+      "params": {
+        "geometry_kind": "rectangle",
+        "width": 320,
+        "height": 120,
+        "border_radius": 16,
+        "position": [480, 300],
+        "fill_paint": "#2563eb",
+        "stroke_enabled": true,
+        "stroke_paint": "#ffffff",
+        "stroke_width": 4
+      }
+    }
+  ],
+  "connections": []
+}
+```
+
+</Tab>
+<Tab value="0.7">
+
+```json
+{
+  "nodes": [
+    {
+      "id": 20,
+      "type": "shape_2d",
+      "params": {
+        "geometry_kind": "rectangle",
+        "width": 320,
+        "height": 120,
+        "border_radius": 16,
+        "position": [480, 300]
+      }
+    },
+    { "id": 21, "type": "fill_2d", "params": { "paint": "#2563eb" } },
+    { "id": 22, "type": "stroke_2d", "params": { "paint": "#ffffff", "width": 4 } },
+    { "id": 23, "type": "merge_2d" },
+    { "id": 2, "type": "render_2d" }
+  ],
+  "connections": [
+    { "from_node": 20, "to_node": 21, "to_port": "geometry" },
+    { "from_node": 20, "to_node": 22, "to_port": "geometry" },
+    { "from_node": 21, "to_node": 23, "to_port": "drawings" },
+    { "from_node": 22, "to_node": 23, "to_port": "drawings" },
+    { "from_node": 23, "to_node": 2, "to_port": "drawing" }
+  ]
+}
+```
+
+</Tab>
+</Tabs>
+
+Setting-by-setting mapping from `path` and `shape`:
+
+| Old `path` / `shape` setting                                                                             | Replacement in 0.7                                                                                                                                                                                 |
+| -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `data` or `geometry_kind`, `width`, `height`, `border_radius`, `position`, `scale`, `rotation`, `anchor` | Same params on `path_2d` or `shape_2d` (or shared transform on `merge_2d`)                                                                                                                         |
+| `fill_enabled`, `fill_paint`                                                                             | `fill_2d` wired from geometry with `paint`                                                                                                                                                         |
+| `stroke_enabled`, `stroke_paint`, `stroke_width`                                                         | `stroke_2d` wired from geometry with `paint` and `width`                                                                                                                                           |
+| `trim_start`, `trim_end`, `stroke_dash`, `stroke_dash_offset`                                            | `trim_start`, `trim_end`, `dash`, `dash_offset` on `stroke_2d`                                                                                                                                     |
+| `offset`                                                                                                 | [`offset_2d`](nodes/vector/offset-2d) between geometry and `fill_2d` or `stroke_2d`                                                                                                                |
+| `feather`, `edge_antialias`                                                                              | Same params on `fill_2d` (strokes are always antialiased)                                                                                                                                          |
+| `opacity`                                                                                                | [`opacity`](nodes/processing/opacity) node after `render_2d` (per-style `opacity` differs where fill and stroke overlap)                                                                           |
+| `motion_blur`                                                                                            | [`motion_blur`](nodes/processing/motion-blur) around `render_2d` for outline, paint or trim blur, or `render_2d.motion_blur` for placement-only blur                                               |
+| `repeat`                                                                                                 | [`instance_2d`](nodes/vector/instance-2d) between styles and `render_2d`, using `instance` and `instance_count`; set copy `anchor` to the geometry's `position + anchor` to rotate copies in place |
+| Raster output                                                                                            | `render_2d` output (combine multiple styles with `merge_2d` first)                                                                                                                                 |
+
+### 3D materials moved to `material_3d`
+
+The 10 material params (`color`, `metallic`, `roughness`, `emissive`, `opacity`, `unlit`, `double_sided`, `cast_shadows`, `receive_shadows`, `shadow_catcher`) are removed from [`shape_3d`](nodes/scene/shape-3d), [`text_3d`](nodes/scene/text-3d) and [`image_plane_3d`](nodes/scene/image-plane-3d). Move them to a [`material_3d`](nodes/scene/material-3d) node and wire it into the object's `material` input:
+
+<Tabs items={["0.6", "0.7"]}>
+<Tab value="0.6">
+
+```json
+{
+  "nodes": [
+    {
+      "id": 2,
+      "type": "shape_3d",
+      "params": {
+        "shape": "torus",
+        "color": "#e6b45a",
+        "metallic": 1,
+        "roughness": 0.25
+      }
+    }
+  ],
+  "connections": []
+}
+```
+
+</Tab>
+<Tab value="0.7">
+
+```json
+{
+  "nodes": [
+    {
+      "id": 10,
+      "type": "material_3d",
+      "params": { "color": "#e6b45a", "metallic": 1, "roughness": 0.25 }
+    },
+    { "id": 2, "type": "shape_3d", "params": { "shape": "torus" } }
+  ],
+  "connections": [{ "from_node": 10, "to_node": 2, "to_port": "material" }]
+}
+```
+
+</Tab>
+</Tabs>
+
+Watch out for `image_plane_3d`: with no material wired, an image plane defaults to unlit and double-sided. Wiring a default `material_3d` makes it lit and single-sided, so set `unlit: true` and `double_sided: true` on the `material_3d` if you only want to change `opacity`, `color` or shadow flags while keeping the 2D look.
+
+### Plain colors
+
+Params that take only a solid color, such as `shadow.color`, `glow.tint`, `material_3d.color` and `halftone.ink`, now have schema kind `color` instead of `paint`. [Colors and paint](composition-format#colors-and-paint) lists them all.
+
+Values are unchanged: `[r, g, b, a]`, `"#rrggbb"` or a color expression. A gradient object on any of these params now fails `check` as a type error, and in TypeScript the param types narrow from `ExpressionValue<Paint>` to `ExpressionValue<Color>`.
+
+### `text` horizontal alignment and anchoring
+
+In [`text`](nodes/source/text), `alignment_horizontal` (`left`, `center`, `right`, `justify`) now aligns multi-line text even when `max_width` is `0`, and anchors the named edge of the text box at `position` (`justify` anchors left). The box width is `max_width` when greater than `0`, otherwise the widest line.
+
+If a 0.6 composition centered or right-aligned text inside a `max_width`, shift `position.x` to keep the same placement:
+
+<Tabs items={["0.6", "0.7"]}>
+<Tab value="0.6">
+
+```json
+{
+  "id": 2,
+  "type": "text",
+  "params": {
+    "content": "Title",
+    "position": [0, 250],
+    "max_width": 1280,
+    "alignment_horizontal": "center"
+  }
+}
+```
+
+</Tab>
+<Tab value="0.7">
+
+```json
+{
+  "id": 2,
+  "type": "text",
+  "params": {
+    "content": "Title",
+    "position": [640, 250],
+    "max_width": 1280,
+    "alignment_horizontal": "center"
+  }
+}
+```
+
+</Tab>
+</Tabs>
+
+For `alignment_horizontal: "center"`, add `max_width / 2` to `position.x`. For `alignment_horizontal: "right"`, add `max_width` to `position.x`.
+
+### Other composition changes
+
+- `wgsl_shader` inputs, outputs and color uniforms follow the new [`blend_space`](composition-format#blend-space) setting. The default `linear` renders as before.
+- `instance_3d` and `instance_2d` expressions on `count` floor and clamp to `0..100000` instead of failing out of range.
+- Pre-2.2 Draco glTF bitstreams and EdgeBreaker predictive (type 1) models no longer decode. Re-encode affected `.glb` files with Draco 2.2 or later.
+- `check` rejects a connection `from_port` other than a node's named outputs (`connection.invalid_from_port`), unknown `instance_data` names, `data` beside non-empty `copies`, `material_3d` with `alpha_mode: "mask"` and `shadow_catcher: true`, and scene-versus-raster template mismatches.
+- Rendering reports these diagnostics: `scene.matte_unused`, `scene.model_variant_unknown`, `font.no_outlines` (also from `text_2d`), `render.template_node`, `render.node_not_evaluated` and `render.ambiguous_node_frame`.
+
+## Expressions
+
+- `instance_data` is now a reserved name. Rename any composition function or parameter called `instance_data`.
+- `clamp(value, min, max)` now computes `min(max(value, min), max)`, so crossed bounds (`min > max`) return `max` instead of failing.
+
+## SDK and composition builder
+
+### `timeline.durationFrames`
+
+In `new Composition({ timeline })`, `duration_frames` is renamed to `durationFrames` to match `durationSeconds`. Passing both is still a type error and a `TypeError` at run time. Composition JSON keeps `timeline.duration_frames`.
+
+<Tabs items={["0.6", "0.7"]}>
+<Tab value="0.6">
+
+```ts nocheck
+import { Composition } from "@lumiscia/lumen-shared";
+
+const composition = new Composition({
+  timeline: { fps: 30, duration_frames: 90 },
+  renderSettings: { width: 1280, height: 720 },
+});
+```
+
+</Tab>
+<Tab value="0.7">
+
+```ts
+import { Composition } from "@lumiscia/lumen-shared";
+
+const composition = new Composition({
+  timeline: { fps: 30, durationFrames: 90 },
+  renderSettings: { width: 1280, height: 720 },
+});
+```
+
+</Tab>
+</Tabs>
+
+### Other package updates
+
+- `Repeat` is removed from `@lumiscia/lumen-types`, and plain-color params narrow from `ExpressionValue<Paint>` to `ExpressionValue<Color>`.
+- `NodePortKind` expands to `"drawing" | "geometry" | "material" | "raster" | "scene"`.
+- `RenderEvent` and `RenderEventType` replace `"render.completed"` with `"render.succeeded"`. `@lumiscia/lumen-sdk`'s `waitForRender` reads `"render.succeeded"` on WebSockets and ignores the old `"render.completed"` event.
+- `new Composition({ blendSpace })` sets top-level `blend_space`. `wgslShader({ name, shader, uniforms }).node(values, inputs)` wires `source` and `camera` inputs and registers named shaders into top-level `shaders`. Nodes with named outputs (such as `render_3d`) expose `.out` (for example, `scene.out.color` and `scene.out.depth`).
+
+## Preview
+
+### `@lumiscia/lumen-bindings` merged into `@lumiscia/lumen-preview`
+
+`@lumiscia/lumen-bindings` is removed and its subpaths now live under `@lumiscia/lumen-preview`. Uninstall `@lumiscia/lumen-bindings`, update imports and remove `@lumiscia/lumen-preview/worker-host`:
+
+| 0.6 import                                                                                              | 0.7 import                                    |
+| ------------------------------------------------------------------------------------------------------- | --------------------------------------------- |
+| `@lumiscia/lumen-bindings`                                                                              | `@lumiscia/lumen-preview/bindings`            |
+| `@lumiscia/lumen-bindings/node`                                                                         | `@lumiscia/lumen-preview/node`                |
+| `@lumiscia/lumen-bindings/urls`                                                                         | `@lumiscia/lumen-preview/urls`                |
+| `@lumiscia/lumen-bindings/urls-2d`                                                                      | `@lumiscia/lumen-preview/urls-2d`             |
+| `@lumiscia/lumen-bindings/wasm`, `/wasm-2d`, `/worker`, `/worker-2d`, `/audio-worker`, `/audio-worklet` | Same subpaths under `@lumiscia/lumen-preview` |
+
+<Tabs items={["0.6", "0.7"]}>
+<Tab value="0.6">
+
+```ts nocheck
+import { loadLumenBindings } from "@lumiscia/lumen-bindings";
+import { runtime } from "@lumiscia/lumen-bindings/urls";
+```
+
+</Tab>
+<Tab value="0.7">
+
+```ts
+import { loadLumenBindings } from "@lumiscia/lumen-preview/bindings";
+import { runtime } from "@lumiscia/lumen-preview/urls";
+```
+
+</Tab>
+</Tabs>
+
+In Vite 6 or 7, set `optimizeDeps.exclude` to `["@lumiscia/lumen-preview"]`. If you already have a `LumenPreviewSession`, you can also call `session.check(composition, fonts?)`, `session.evaluate(composition, request)` and `session.mediaDependencies(composition)` directly on the worker instead of loading separate bindings on the main thread.
+
+### Playback range `{ start, end }`
+
+`LumenPreviewRange` (used by `@lumiscia/lumen-preview`, `@lumiscia/lumen-react` and `@lumiscia/lumen-svelte`) renames `{ in, out }` to `{ start, end }`. `end` remains exclusive.
+
+<Tabs items={["0.6", "0.7"]}>
+<Tab value="0.6">
+
+```tsx nocheck
+<Player preview={preview} composition={composition} range={{ in: 30, out: 90 }} />
+```
+
+</Tab>
+<Tab value="0.7">
+
+```tsx
+<Player preview={preview} composition={composition} range={{ start: 30, end: 90 }} />
+```
+
+</Tab>
+</Tabs>
+
+## Self-hosting and Rust
+
+### `lumen-server`
+
+- The WebSocket success event is `render.succeeded`, replacing `render.completed` (`RenderEvent::Completed` is `RenderEvent::Succeeded` in `lumen-server-api`). Update any WebSocket client that matches on `render.completed`.
+- `POST /renders` returns `503` with `code: "render_cancelled"` while the server is shutting down.
+- The server writes rendered artifacts to `<TMPDIR>/lumen-server-renders-<random>` and streams them from `GET /renders/:id/artifact` in 256 KiB chunks instead of holding them in RAM. The server deletes a file when its render is evicted past `--retained-renders` (default 16), and deletes the directory on `SIGTERM` or Ctrl-C. An abrupt `kill -9` leaves the directory behind. `--max-sequence-bytes` now bounds disk usage instead of RAM.
+
+### Rust engine crates
+
+- **`VideoRender`:** `lumen_engine::render::Mp4Render` is now `lumen_engine::render::VideoRender`. It runs MP4, MOV and WebM renders.
+- **`render_project_to_path`:** `render_project_to_path(&composition, &options, path, &mut progress) -> Result<OutputFormat, Error>` renders straight to a file without holding the output in memory. It writes beside the destination and renames on success, so a failed or cancelled render keeps any previous file.
+
+```rust
+use std::path::Path;
+use lumen_engine::render::render_project_to_path;
+
+let format = render_project_to_path(&composition, &options, Path::new("out.mp4"), &mut |_| {})?;
+```
+
+- **Unified `FileResolver`:** `ModelResolver`, `EnvironmentResolver` and `LutResolver` are replaced by one `FileResolver` trait (`fn data(&self) -> Result<Cow<'_, [u8]>, MediaError>`) with the kind types `ModelFile`, `EnvironmentFile` and `LutFile`. Resolve them with `media::resolve_as::<ModelFile>(store, source)` (and `EnvironmentFile` / `LutFile`), where `ResolverKind::Resolver` names the resolver type each kind returns.
+- **`3d` feature flag:** All 13 3D `NodeKind` variants in `lumen-engine` are gated behind the `3d` Cargo feature (enabled automatically by `render`). If you depend on `lumen-engine` without `render` and match on 3D `NodeKind` variants, enable `features = ["3d"]`.
+
+See [Self-hosting](open-source/self-hosting#build-your-own-platform).

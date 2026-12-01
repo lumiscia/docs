@@ -5,30 +5,63 @@ description: Text from its font's outlines, extruded into a solid.
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`text_3d` shapes `content` as a [`text`](../source/text) node with the same font and layout would, with its kerning, ligatures, font fallback and wrapping, then extrudes each glyph's outline `depth` deep along Z, centred on `position`. The text lies in the XY plane, facing +Z and reading along +X. It takes the `position`, `rotation`, `scale` and material params of a [`shape_3d`](shape-3d).
+`text_3d` shapes `content` as a [`text`](../source/text) node with the same font and layout would, with its kerning, ligatures, font fallback and wrapping, then extrudes each glyph's outline `depth` deep along Z, centered on `position`. The text lies in the XY plane, facing +Z and reading along +X.
 
-`font_size` is in world units: the height of the font's em square, so capitals are about 0.7 of it tall. At the default of 1, a word stands about as tall as a default `shape_3d` box is wide. `max_width`, `letter_spacing` and `line_height` are in world units too. `alignment_horizontal` and `alignment_vertical` align lines as in 2D and choose which point of the text's box sits at `position`, its centre by default.
+`font_size` is in world units: the height of the font's em square, so capitals are about 0.7 of it tall. At the default of 1, a word stands about as tall as a default [`shape_3d`](shape-3d) box is wide. `max_width`, `letter_spacing` and `line_height` are in world units too.
+
+## Alignment and bevels
+
+`alignment_horizontal` (`left`, `center`, `right` or `justify`, default `center`) aligns lines with each other and chooses whether the left edge, center or right edge of the text's box sits at `position` (`justify` anchors at the left edge). `alignment_vertical` (`top`, `middle`, `bottom` or `baseline`, default `middle`) places the top of the first line, the box's middle, the bottom of the last line or the first line's baseline at `position`. Use `baseline` to align separate `text_3d` nodes in different fonts along the same baseline.
 
 `bevel_size` rounds off each glyph's edges, in world units and up to half of `depth`, and `bevel_segments` is the number of steps in the rounding: 1 is a flat 45° chamfer and 0 is no bevel. A glyph whose strokes are too thin for the bevel gets the widest one that fits it.
 
-One style covers the whole text. Rich text spans, decorations, strokes and the `glyph_*` params of `text` have no counterpart. Glyphs drawn from colour or bitmap tables, such as emoji, have no outline, so they are left out with a `font.no_outlines` warning.
+## Materials
 
-Glyph geometry is built again only when the text, font, layout or bevel change, or, with a bevel, when `font_size` or `depth` do. Animating the transform or material costs no more than for a `shape_3d`. A node extrudes at most as many glyphs as the host's text glyph limit lets a `text` node draw, 16384 by default, and at most 4,000,000 vertices and 12,000,000 indices; more is a render error.
+With no material wired, the text is lit, single-sided and white. Wire a [`material_3d`](material-3d) into `material` to shade the whole solid, and optionally wire a second `material_3d` into `side_material` to shade the side walls and bevel separately. The front and back faces use `material`. Extruded glyphs have no texture coordinates, so a material with a `texture` fails the render unless you also wire a `projector` into that `material_3d`. Set `matte` to assign the text's visible coverage to a named matte in [`render_3d`](render-3d).
+
+## Limits
+
+One style covers the whole text. Rich text spans, decorations, strokes and the `glyph_*` params of `text` have no counterpart. Glyphs drawn from color or bitmap tables, such as emoji, have no outline, so they are left out with a `font.no_outlines` warning.
+
+Animating the transform or material costs no more than for a `shape_3d`. A node extrudes at most as many glyphs as a `text` node can draw (16,384 by default). Each glyph takes at most 4,096 outline commands and 64 contours. Exceeding any limit is a render error.
 
 <NodeReference type="text_3d" />
 
 ## Example
 
+Bevelled gold lettering with a darker metallic side material:
+
 ```json
 {
-  "id": 1,
-  "type": "text_3d",
-  "params": {
-    "content": "Lumen",
-    "depth": 0.3,
-    "bevel_size": 0.02,
-    "rotation": [-20, 0, 0],
-    "color": [232, 176, 96, 255]
-  }
+  "nodes": [
+    {
+      "id": 1,
+      "type": "material_3d",
+      "params": { "color": [232, 176, 96, 255], "roughness": 0.35 }
+    },
+    {
+      "id": 2,
+      "type": "material_3d",
+      "params": { "color": "#8f6528", "metallic": 1, "roughness": 0.3 }
+    },
+    {
+      "id": 3,
+      "type": "text_3d",
+      "params": {
+        "content": "Lumen",
+        "depth": 0.3,
+        "bevel_size": 0.02,
+        "rotation": [-20, 0, 0]
+      }
+    },
+    { "id": 4, "type": "render_3d" },
+    { "id": 5, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 3, "to_port": "material" },
+    { "from_node": 2, "to_node": 3, "to_port": "side_material" },
+    { "from_node": 3, "to_node": 4, "to_port": "scene" },
+    { "from_node": 4, "to_node": 5, "to_port": "source" }
+  ]
 }
 ```

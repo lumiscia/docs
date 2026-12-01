@@ -1,13 +1,13 @@
 ---
 title: Composition format
-description: The JSON document a render takes, with its timeline, render settings, nodes and connections.
+description: The JSON document a render takes, with its timeline, render settings, blend space, shaders, nodes and connections.
 ---
 
 A composition is a JSON document that describes a video as a graph of nodes. You send it as `composition` in a render request, and the browser preview plays the same document. The canonical schema is `definitions/composition.schema.json` in the [lumen-oss repository](https://github.com/lumiscia/lumen-oss), generated from the Lumen engine source. `@lumiscia/lumen-types` publishes it as the `LumenComposition` type.
 
 ```json
 {
-  "lumenSchemaVersion": "0.6",
+  "lumenSchemaVersion": "0.7",
   "timeline": { "fps": 30, "duration_frames": 90 },
   "render_settings": { "width": 1280, "height": 720 },
   "nodes": [
@@ -24,9 +24,12 @@ This renders 3 seconds of a dark [`background`](nodes/source/background) at 1280
 
 | Field                | Required | Description                                                                               |
 | -------------------- | -------- | ----------------------------------------------------------------------------------------- |
+| `$schema`            | No       | URL of the composition schema, for editors.                                               |
 | `lumenSchemaVersion` | No       | The Lumen version the composition was written for. See [Schema version](#schema-version). |
 | `timeline`           | Yes      | Frame rate and length.                                                                    |
 | `render_settings`    | Yes      | Output size.                                                                              |
+| `blend_space`        | No       | Color space for blends, fades, blurs and shadows (`linear` or `srgb`).                    |
+| `shaders`            | No       | Shared WGSL compute shaders referenced as `shader:<name>`. See [Shaders](#shaders).       |
 | `nodes`              | Yes      | The nodes in the graph.                                                                   |
 | `connections`        | Yes      | Edges from node outputs to node inputs.                                                   |
 | `compositions`       | No       | Named templates that `clip` nodes play. See [Templates](#templates).                      |
@@ -38,7 +41,7 @@ Other top-level fields are ignored, so an editor can store its own state in the 
 
 ## Schema version
 
-`lumenSchemaVersion` is the Lumen `major.minor` the composition was written for, `"0.6"` for Lumen 0.6. An engine reads only its own line: it accepts its `major.minor`, or a full version of that line such as `"0.6.3"`, and rejects any other with `document.schema_version`. Each 0.x minor release can break compositions, so there is no migration between lines. [Upgrade to 0.6](upgrade-0-6) lists what changed from 0.5. A composition without the field is read as the engine's own version. The TypeScript builder always writes the current version.
+`lumenSchemaVersion` is the Lumen `major.minor` the composition was written for, `"0.7"` for Lumen 0.7. An engine reads only its own line: it accepts its `major.minor`, or a full version of that line such as `"0.7.1"`, and rejects any other (including `"0.6"`) with `document.schema_version`. Each 0.x minor release can break compositions, so there is no automatic migration between lines. [Upgrade to 0.7](upgrade-0-7) lists what changed from 0.6. A composition without the field is read as the engine's own version. The TypeScript builder always writes the current version.
 
 ## Timeline
 
@@ -53,6 +56,40 @@ Other top-level fields are ignored, so an editor can store its own state in the 
 `width` and `height` set the output size in pixels, are required, and are the only keys. To fill the frame with a color or gradient, use a [`background`](nodes/source/background) node; `background_color` is an unknown field.
 
 A composition holds no encoding settings. The render request sets the output format, `codec`, `quality`, `bitDepth` and `alpha`, so `codec` or `alpha` in `render_settings` fails as an unknown field. See [Output](how-it-works#output) for what Lumiscia accepts.
+
+## Blend space
+
+`blend_space` sets the color space for blends, fades, blurs, shadows, motion blur, chroma key and antialiased edges across the whole render, templates included. It takes `"linear"` (the default) or `"srgb"`.
+
+```json
+{ "blend_space": "srgb" }
+```
+
+- `linear` mixes linear light in 16-bit floats. Translucent overlays, crossfades and blurs look lighter than in a browser (for example, 50% `#0b0b0b` over `#f2efe8` gives sRGB code 178 in `linear` versus 126 in `srgb`).
+- `srgb` mixes sRGB-encoded color, matching CSS, HTML Canvas and After Effects default projects.
+
+A few operations always work in linear light in either blend space: `render_3d` lighting, [`exposure`](nodes/processing/exposure), and steps 1 through 4 of [`color_correct`](nodes/processing/color-correct) (before its curves). Float outputs are always premultiplied linear.
+
+## Shaders
+
+`shaders` maps identifier names (`^[A-Za-z_][A-Za-z0-9_]*$`) to WGSL compute shader source strings. Any [`wgsl_shader`](nodes/processing/wgsl-shader) node in the root composition or in a template can reference an entry with `"shader:<name>"`.
+
+```json
+{
+  "shaders": {
+    "tint": "struct Uniforms { strength: f32 };\n@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3<u32>) { ... }"
+  },
+  "nodes": [
+    {
+      "id": 2,
+      "type": "wgsl_shader",
+      "params": { "shader": "shader:tint", "uniforms": { "strength": 0.5 } }
+    }
+  ]
+}
+```
+
+An expression can switch between named shaders by frame, such as `=if(frame < 120, 'shader:grain', 'shader:halftone')`. Each named shader (and each distinct inline source) is compiled and checked once when the composition loads.
 
 ## Nodes
 
@@ -69,85 +106,101 @@ Each node has an integer `id` that is unique within its graph, a `type`, and opt
 }
 ```
 
-Param names are snake_case. Enum params take string names, such as `"blend_mode": "screen"`. A string that starts with `=` is an [expression](expressions), evaluated on every frame. To store a literal string that starts with `=`, write `==`: `"==total"` is the text `=total`.
-
-A color is an array of 3 or 4 integers from 0 to 255 (`[255, 128, 0]`, `[255, 128, 0, 255]`) or a hex string (`"#ff8000"`, `"#ff800080"`). Colors are sRGB-encoded, as in CSS. Lumen composites in linear light with 16-bit float precision, so fades, blurs and antialiased edges mix light rather than sRGB codes, and a color you write renders as the code it names.
+Param names are snake_case. Enum params take string names, such as `"blend_mode": "screen"`. A string that starts with `=` is an [expression](expressions), evaluated on every frame. To store a literal string that starts with `=`, write `==`: `"==total"` is the text `=total`. For smooth motion through multiple points, `keyframes` accepts the `'smooth'` easing; see [Keyframes](expressions#keyframes).
 
 A vec2 is `[x, y]` and a vec3 is `[x, y, z]`, such as the `position` of a 3D node.
 
+### Colors and paint
+
+A plain color is an array of 3 or 4 integers from 0 to 255 (`[255, 128, 0]`, `[255, 128, 0, 255]`) or a hex string (`"#ff8000"`, `"#ff800080"`). Colors are sRGB-encoded, as in CSS.
+
+Params that accept only solid colors have schema kind `color` and reject gradients at check time. These include `shadow.color`, `glow.tint`, `light_3d.color`, `render_3d.fog_color`, `material_3d.color`, `instance_3d.tint`, `instance_2d.tint`, `halftone.ink`, `halftone.paper`, `ordered_dither.ink`, `ordered_dither.paper`, `chroma_key.key_color` and `shadow_2d.shadows[].color`. You can read a literal plain-color param from another node with `node(id, 'param')`.
+
+Paint params, such as `background.paint`, `fill_2d.paint`, `stroke_2d.paint` and `text.color`, accept a plain color, a color expression or a gradient object.
+
 ### Gradients
 
-Paint params, such as `fill_paint`, `background.paint` and `text.color`, take a color or a gradient object:
+A gradient object sets `type` and `stops`, plus optional geometry and color-space fields:
 
 ```json
 {
   "type": "radial_gradient",
   "stops": [
-    [0, "#ffd60a"],
+    [0, "=lerp(#ffd60a, #ff9f1c, progress(0, 60))"],
     [1, "#d00000"]
   ],
-  "center": [0.5, 0.5],
-  "radius": 0.6,
+  "center": "=vec2(0.5 + sin(time) * 0.15, 0.5)",
+  "radius": "=0.5 + sin(time) * 0.1",
   "focal": [0.35, 0.35]
 }
 ```
 
-| Field           | Default               | Description                                                                                                                        |
-| --------------- | --------------------- | ---------------------------------------------------------------------------------------------------------------------------------- |
-| `type`          | Required              | `linear_gradient`, `radial_gradient` or `conic_gradient`.                                                                          |
-| `stops`         | Required              | One to eight stops, each `[offset, color]` or `{ "offset", "color" }`, with `offset` from 0 to 1.                                  |
-| `start`, `end`  | `[0, 0]`, `[1, 0]`    | The line of a linear gradient.                                                                                                     |
-| `center`        | `[0.5, 0.5]`          | The centre of a radial or conic gradient.                                                                                          |
-| `radius`        | `[0.5, 0.5]`          | A radial gradient's horizontal and vertical radius. A number sets both.                                                            |
-| `focal`         | `center`              | Where a radial gradient's first stop sits, for an off-centre highlight. It is moved inside the circle if it lies on or outside it. |
-| `angle`         | `0`                   | The start angle of a conic gradient, in degrees.                                                                                   |
-| `spread`        | `pad`                 | How the gradient continues past its ends: `pad`, `repeat` or `reflect`.                                                            |
-| `units`         | `object_bounding_box` | Whether points and radii are fractions of the shape's bounding box or pixels (`user_space`).                                       |
-| `interpolation` | `srgb`                | `srgb` blends the sRGB-encoded stops, and `linear_srgb` blends them in linear light.                                               |
+| Field           | Default               | Expressions | Description                                                                                                                                        |
+| --------------- | --------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`          | Required              | Literal     | `linear_gradient`, `radial_gradient` or `conic_gradient`.                                                                                          |
+| `stops`         | Required              | Per stop    | One to eight stops, each `[offset, color]` or `{ "offset", "color" }`. The stop count is literal; each `offset` and `color` accepts an expression. |
+| `start`, `end`  | `[0, 0]`, `[1, 0]`    | Yes         | The line of a linear gradient.                                                                                                                     |
+| `center`        | `[0.5, 0.5]`          | Yes         | The center of a radial or conic gradient.                                                                                                          |
+| `radius`        | `[0.5, 0.5]`          | Yes         | A radial gradient's horizontal and vertical radius. A number (or number expression) sets both.                                                     |
+| `focal`         | `center`              | Yes         | Where a radial gradient's first stop sits, for an off-center highlight. If on or outside the circle, it moves 99% toward it from `center`.         |
+| `angle`         | `0`                   | Yes         | The start angle of a conic gradient, in degrees.                                                                                                   |
+| `spread`        | `pad`                 | Literal     | How the gradient continues past its ends: `pad`, `repeat` or `reflect`.                                                                            |
+| `units`         | `object_bounding_box` | Literal     | Whether points and radii are fractions of the shape's bounding box or pixels (`user_space`).                                                       |
+| `interpolation` | `srgb`                | Literal     | `srgb` blends the sRGB-encoded stops, and `linear_srgb` blends them in linear light.                                                               |
 
-A gradient's fields take literals only. An expression in a paint param gives a solid color.
+Stop offsets are clamped to `0..1` and sorted by offset after expressions evaluate on each frame. An expression placed directly on a paint param (instead of inside a gradient object) evaluates to a solid color.
 
 The [node reference](nodes) lists every node type with its params, defaults and ports.
 
 ## Connections
 
-A connection wires one node's output to another node's input port.
+A connection wires one node's output port to another node's input port.
 
 ```json
 { "from_node": 1, "to_node": 3, "to_port": "base" }
 ```
 
-`to_port` is required. Every node has one output, so `from_port` is optional and can only be `output`. Input port names depend on the node:
+`to_port` is required. `from_port` is optional and defaults to `"output"`. Nodes that expose additional named outputs accept those names in `from_port`: [`render_3d`](nodes/scene/render-3d) exposes `color`, `depth`, `normal`, `matte`, `light` and `albedo` beside `output`, so one `render_3d` can feed several passes downstream in a single scene walk:
 
-| Port                      | Kind     | Nodes                                                              |
-| ------------------------- | -------- | ------------------------------------------------------------------ |
-| `source`                  | `raster` | `media_output`, `clip`, `image_plane_3d` and every processing node |
-| `base`, `overlay`, `mask` | `raster` | `merge` (`mask` is optional)                                       |
-| `a`, `b`                  | `raster` | `boolean`                                                          |
-| `layers`                  | `raster` | `switch`, `raster_multimerge`                                      |
-| `map`                     | `raster` | `displacement_map`                                                 |
-| `texture`                 | `raster` | `model_3d` (optional)                                              |
-| `objects`                 | `scene`  | `merge_3d`                                                         |
-| `scene`                   | `scene`  | `render_3d`, `instance_3d`                                         |
+```json
+[
+  { "from_node": 5, "from_port": "color", "to_node": 6, "to_port": "source" },
+  { "from_node": 5, "from_port": "depth", "to_node": 6, "to_port": "depth" }
+]
+```
 
-Each port carries a `raster`, an image, or a `scene` of 3D objects, lights and cameras. Scene nodes output a scene and `render_3d` outputs a raster; every other node outputs a raster. A connection between different kinds fails with `connection.wrong_kind`.
+An unknown `from_port` fails validation with `connection.invalid_from_port`.
 
-`layers`, `objects` and the `source` port of `wgsl_shader` accept several connections. Layers stack in the order their connections appear, first at the bottom. Every other input takes one connection, and a second connection to it is an error.
+Every port carries one of five kinds:
 
-A graph must contain exactly one `media_output` node, connected to the stream you want to render.
+| Kind       | Carries                                   | Produced by                                                                                  |
+| ---------- | ----------------------------------------- | -------------------------------------------------------------------------------------------- |
+| `raster`   | A 2D image                                | Source, processing, compositing (raster `clip`), `render_2d`, `render_3d`                    |
+| `scene`    | 3D objects, lights and cameras            | 3D scene nodes (`shape_3d`, `camera_3d`, `merge_3d`, etc.) and scene-output `clip` templates |
+| `geometry` | 2D vector outlines                        | `path_2d`, `shape_2d`, `text_2d`, `offset_2d`                                                |
+| `drawing`  | Styled 2D vector drawings                 | `fill_2d`, `stroke_2d`, `shadow_2d`, `merge_2d`, `instance_2d`, `switch_2d`                  |
+| `material` | Surface shading properties for 3D objects | `material_3d`                                                                                |
+
+A connection between different kinds fails validation with `connection.wrong_kind`. For example, wiring a `material_3d` anywhere except a `material` input, or wiring a scene template's `clip` into a `raster` input, fails with `connection.wrong_kind`.
+
+Each node's input ports, their kinds and whether they take several connections are listed on its [node reference](nodes) page. Common ones are `source` for most processing nodes, `base` and `overlay` for `merge`, `drawing` and `drawings` for 2D vector nodes, `geometry` for `fill_2d` and `stroke_2d`, `material` for 3D objects, and `scene` for `render_3d`.
+
+`layers`, `objects`, `drawings` and `wgsl_shader`'s optional `source` accept multiple connections. Layers and drawings stack in connection order, first at the bottom. Every other input takes at most one connection, and a second connection to it is an error.
+
+A graph must contain exactly one `media_output` node, connected to the stream you want to render. The root `media_output` always requires a `raster` input.
 
 ## Media references
 
 These params name a media file:
 
-| Param                       | Reads                               |
-| --------------------------- | ----------------------------------- |
-| `media_in.source`           | An image or a video                 |
-| `text.font_family`          | A font                              |
-| `color_grade.lut_source`    | A 3D `.cube` LUT                    |
-| `model_3d.source`           | A binary glTF (`.glb`) model        |
-| `render_3d.environment_map` | An `.hdr` or `.exr` environment map |
-| An audio clip's `source_id` | An audio file                       |
+| Param                                                            | Reads                               |
+| ---------------------------------------------------------------- | ----------------------------------- |
+| `media_in.source`                                                | An image or a video                 |
+| `text.font_family`, `text_2d.font_family`, `text_3d.font_family` | A font                              |
+| `color_grade.lut_source`                                         | A 3D `.cube` LUT                    |
+| `model_3d.source`                                                | A binary glTF (`.glb`) model        |
+| `render_3d.environment_map`                                      | An `.hdr` or `.exr` environment map |
+| An audio clip's `source_id`                                      | An audio file                       |
 
 In Lumen, each is a path or `media` alias, or `asset:<id>` for an asset in the host's asset store. A source that can't be used fails with a `media.*` code naming the source and where it is used: `media.not_found`, `media.wrong_kind`, `media.unsupported`, `media.too_large` or `media.decode`.
 
@@ -165,10 +218,11 @@ The SDK's `assetSource(upload)` writes that string. The API rejects compositions
 
 ## Templates
 
-`compositions` holds reusable templates by name. A [`clip`](nodes/compositing) node plays one over a window of the parent's timeline, with its own timing and prop values.
+`compositions` holds reusable templates by name. A [`clip`](nodes/compositing/clip) node plays one over a window of the parent's timeline, with its own timing and prop values.
 
 ```json
 {
+  "lumenSchemaVersion": "0.7",
   "timeline": { "fps": 30, "duration_frames": 150 },
   "render_settings": { "width": 1280, "height": 720 },
   "compositions": {
@@ -198,6 +252,12 @@ The SDK's `assetSource(upload)` writes that string. The API rejects compositions
 
 A template has its own `nodes` and `connections`, with node ids scoped to the template, and its own `media_output`. Its `render_settings` hold only `width` and `height`; without them it takes the parent's size. Without `timeline` it takes the parent's timeline, and a `timeline` without `fps` takes the parent's frame rate. A template can have its own `audio`. Templates can contain clips of other templates, but not in a cycle. A template's name is at most 256 bytes.
 
+### Scene templates
+
+A template's `media_output` can also read a `scene`. When it does, every `clip` playing that template outputs a `scene` instead of a `raster`, so you can wire the `clip` into `merge_3d`, `instance_3d` or `render_3d`. Per-clip timing (`start`, `duration`, `offset`, `speed`, `end`) and `props` work the same way, and `matte` names set inside the template apply in the parent's `render_3d`. Wiring a scene template's `clip` into a `raster` input (or a raster template's `clip` into a `scene` input) fails with `connection.wrong_kind`. The root composition's `media_output` still requires a `raster`.
+
+### Props and playback
+
 `props` declares the values a template reads with `prop('name')`. Each prop has a `type` (`string`, `number`, `color`, `vec2` or `vec3`) and an optional `default`. A prop without a default is empty, 0, transparent, `[0, 0]` or `[0, 0, 0]`.
 
 The clip's params control playback:
@@ -212,7 +272,7 @@ The clip's params control playback:
 | `end`         | `"hide"` | What shows after the window: `hide` (nothing), `hold` (last frame) or `loop`. |
 | `props`       | `{}`     | Prop values by name. Expressions here run on the parent's clock.              |
 
-A template draws at its own size from the top-left corner of the parent's canvas. Place it with a `transform` node.
+A raster template draws at its own size from the top-left corner of the parent's canvas. Place it with a `transform` node.
 
 ## Audio
 
@@ -253,10 +313,10 @@ The Lumiscia API checks each render request against these limits before it queue
 
 | Limit             | Value                                                                                   |
 | ----------------- | --------------------------------------------------------------------------------------- |
-| Frame rate        | Up to 60 fps                                                                            |
-| `duration_frames` | 1 to 10,800                                                                             |
-| Output size       | Up to 3840×2160                                                                         |
-| Nodes in `nodes`  | 1 to 250                                                                                |
+| Frame rate        | 1 to 60 fps                                                                             |
+| Rendered frames   | 1 to 10,800 (all plans, including Pro)                                                  |
+| Output size       | Up to 3840×2160 (8,294,400 pixels)                                                      |
+| Top-level `nodes` | 1 to 250                                                                                |
 | Composition JSON  | Up to 1,000,000 bytes                                                                   |
 | Media per render  | Up to 50 manifest entries, and up to 50 distinct files counting `asset:<id>` references |
 

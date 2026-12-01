@@ -1,18 +1,20 @@
 ---
 title: Composition JSON
-description: Write a title card composition by hand, from timeline to output.
+description: Write a title card composition by hand, from timeline and blend space to nodes, connections and output.
 ---
 
-A composition is plain JSON, so you can write it in any language and send it to the render API. The example here is a 3-second title card with text that fades in over a dark background. [Composition format](../composition-format) is the full reference.
+A composition is plain JSON, so you can write it in any language and send it to the render API. The example here is a 3-second title card with a rounded accent bar and text that fades in over an animated gradient background. [Composition format](../composition-format) is the full reference.
 
 <Steps>
 <Step>
-### Set the timeline and size
+### Set the schema version, timeline and size
 
-`duration_frames` and `fps` set the length. 90 frames at 30 fps is 3 seconds.
+Set `lumenSchemaVersion` to `"0.7"`. `duration_frames` and `fps` set the length (90 frames at 30 fps is 3 seconds). Add `"blend_space": "srgb"` if you want fades and translucent overlays to match CSS instead of mixing in linear light.
 
 ```json
 {
+  "lumenSchemaVersion": "0.7",
+  "blend_space": "srgb",
   "timeline": { "fps": 30, "duration_frames": 90 },
   "render_settings": { "width": 1280, "height": 720 },
   "nodes": [],
@@ -24,13 +26,40 @@ A composition is plain JSON, so you can write it in any language and send it to 
 <Step>
 ### Add the nodes
 
-Each node needs an `id` that is unique in the graph and a `type`. Params you leave out take their defaults, and `background` fills the whole frame when `width` and `height` are 0 (the default).
+Each node needs an `id` that is unique in the graph and a `type`. Params you leave out take their defaults, and `background` fills the whole frame when `width` and `height` are 0 (the default). Vector shapes build geometry (`shape_2d`), style it (`fill_2d`), and rasterize it (`render_2d`).
 
 ```json
 [
-  { "id": 1, "type": "background", "params": { "paint": [18, 24, 32, 255] } },
+  {
+    "id": 1,
+    "type": "background",
+    "params": {
+      "paint": {
+        "type": "linear_gradient",
+        "start": [0, 0],
+        "end": [1, 1],
+        "stops": [
+          [0, "#0f172a"],
+          [1, "=lerp(#1e293b, #1d4ed8, progress(0, 90))"]
+        ]
+      }
+    }
+  },
   {
     "id": 2,
+    "type": "shape_2d",
+    "params": {
+      "geometry_kind": "rectangle",
+      "width": 140,
+      "height": 8,
+      "border_radius": 4,
+      "position": [120, 268]
+    }
+  },
+  { "id": 3, "type": "fill_2d", "params": { "paint": "#38bdf8" } },
+  { "id": 4, "type": "render_2d" },
+  {
+    "id": 5,
     "type": "text",
     "params": {
       "content": "Lumiscia",
@@ -39,24 +68,27 @@ Each node needs an `id` that is unique in the graph and a `type`. Params you lea
       "opacity": "=progress(0, 1s)"
     }
   },
-  { "id": 3, "type": "merge" },
-  { "id": 4, "type": "media_output" }
+  { "id": 6, "type": "raster_multimerge" },
+  { "id": 7, "type": "media_output" }
 ]
 ```
 
-The text's `opacity` is an [expression](../expressions): it rises from 0 to 1 over the first second.
+Both the gradient stop color and the text's `opacity` use [expressions](../expressions) evaluated on every frame.
 
 </Step>
 <Step>
 ### Connect them
 
-Connections run from a node to a named input port on another node. `merge` draws its `overlay` input over its `base` input, and `media_output` encodes whatever reaches its `source`.
+Connections run from a node's output (`from_port` defaults to `"output"`) to a named input port (`to_port`) of the same kind. Here `shape_2d` outputs `geometry` into `fill_2d`, `fill_2d` outputs a `drawing` into `render_2d`, `raster_multimerge` stacks the three `raster` layers in order, and `media_output` encodes what reaches its `source`.
 
 ```json
 [
-  { "from_node": 1, "to_node": 3, "to_port": "base" },
-  { "from_node": 2, "to_node": 3, "to_port": "overlay" },
-  { "from_node": 3, "to_node": 4, "to_port": "source" }
+  { "from_node": 2, "to_node": 3, "to_port": "geometry" },
+  { "from_node": 3, "to_node": 4, "to_port": "drawing" },
+  { "from_node": 1, "to_node": 6, "to_port": "layers" },
+  { "from_node": 4, "to_node": 6, "to_port": "layers" },
+  { "from_node": 5, "to_node": 6, "to_port": "layers" },
+  { "from_node": 6, "to_node": 7, "to_port": "source" }
 ]
 ```
 
@@ -67,12 +99,41 @@ The finished composition:
 
 ```json title="title-card.json"
 {
+  "lumenSchemaVersion": "0.7",
+  "blend_space": "srgb",
   "timeline": { "fps": 30, "duration_frames": 90 },
   "render_settings": { "width": 1280, "height": 720 },
   "nodes": [
-    { "id": 1, "type": "background", "params": { "paint": [18, 24, 32, 255] } },
+    {
+      "id": 1,
+      "type": "background",
+      "params": {
+        "paint": {
+          "type": "linear_gradient",
+          "start": [0, 0],
+          "end": [1, 1],
+          "stops": [
+            [0, "#0f172a"],
+            [1, "=lerp(#1e293b, #1d4ed8, progress(0, 90))"]
+          ]
+        }
+      }
+    },
     {
       "id": 2,
+      "type": "shape_2d",
+      "params": {
+        "geometry_kind": "rectangle",
+        "width": 140,
+        "height": 8,
+        "border_radius": 4,
+        "position": [120, 268]
+      }
+    },
+    { "id": 3, "type": "fill_2d", "params": { "paint": "#38bdf8" } },
+    { "id": 4, "type": "render_2d" },
+    {
+      "id": 5,
       "type": "text",
       "params": {
         "content": "Lumiscia",
@@ -81,13 +142,16 @@ The finished composition:
         "opacity": "=progress(0, 1s)"
       }
     },
-    { "id": 3, "type": "merge" },
-    { "id": 4, "type": "media_output" }
+    { "id": 6, "type": "raster_multimerge" },
+    { "id": 7, "type": "media_output" }
   ],
   "connections": [
-    { "from_node": 1, "to_node": 3, "to_port": "base" },
-    { "from_node": 2, "to_node": 3, "to_port": "overlay" },
-    { "from_node": 3, "to_node": 4, "to_port": "source" }
+    { "from_node": 2, "to_node": 3, "to_port": "geometry" },
+    { "from_node": 3, "to_node": 4, "to_port": "drawing" },
+    { "from_node": 1, "to_node": 6, "to_port": "layers" },
+    { "from_node": 4, "to_node": 6, "to_port": "layers" },
+    { "from_node": 5, "to_node": 6, "to_port": "layers" },
+    { "from_node": 6, "to_node": 7, "to_port": "source" }
   ]
 }
 ```
@@ -104,8 +168,10 @@ curl https://api.lumiscia.com/v1/renders \
 ## Before you render
 
 - Every node id is unique within its graph.
-- The graph has exactly one `media_output`, connected to the stream you want.
-- Every connection names a `to_port` that exists on the target node and takes the source's kind, `raster` or `scene`. Only `layers`, `objects` and `wgsl_shader`'s `source` take more than one connection.
+- The graph has exactly one `media_output`, connected to the `raster` stream you want.
+- Every connection names a `to_port` that exists on the target node and matches the source's kind (`raster`, `scene`, `geometry`, `drawing` or `material`). Nodes with named outputs, such as `render_3d`, also accept `from_port` (`color`, `depth`, `normal`, `matte`, `light`, `albedo`).
+- Only `layers`, `objects`, `drawings` and `wgsl_shader`'s `source` take more than one connection.
+- Plain color params (such as `shadow.color`, `glow.tint` and `material_3d.color`) take `[r, g, b, a]` or `"#rrggbb"` directly, not gradients or a `solid` wrapper key.
 - Enum params use string names, such as `"blend_mode": "multiply"`.
-- Keys are spelled as the [reference](../composition-format) has them. Unknown keys in `timeline`, `render_settings`, nodes and connections are errors.
-- Every `media_in.source` is an alias in the render request's `media` manifest or an `asset:<id>` reference. See [Media sources](media-sources).
+- Keys are spelled as the [reference](../composition-format) has them. Unknown keys in `timeline`, `render_settings`, `audio`, nodes and connections are errors.
+- Every media source is an `asset:<id>` reference or an alias in the render request's `media` manifest. See [Media sources](media-sources).

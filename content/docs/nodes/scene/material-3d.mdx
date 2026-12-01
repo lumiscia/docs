@@ -1,0 +1,73 @@
+---
+title: Material 3D
+description: Defines how a 3D surface responds to light, shadows, textures and alpha.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`material_3d` outputs a `material` that wires into the `material` input (or face and side material inputs) of [`shape_3d`](shape-3d), [`text_3d`](text-3d), [`extrude_3d`](extrude-3d), [`lathe_3d`](lathe-3d), [`image_plane_3d`](image-plane-3d) and [`model_3d`](model-3d). One `material_3d` can wire into any number of objects so they share its params.
+
+Objects with no material wired use a lit, single-sided white material. An [`image_plane_3d`](image-plane-3d) is the exception: unwired, it is unlit and double-sided. Wiring a default `material_3d` into an `image_plane_3d` makes it lit and single-sided unless you set `unlit` and `double_sided` to `true`.
+
+## Surface and shadows
+
+`color` is the base color and must be a solid color; passing a gradient fails [`check`](../../open-source/cli#lumen-check). It multiplies `texture` on a shape or model and the raster on an image plane. `metallic` is 0 for a dielectric such as plastic and 1 for a bare metal, and `roughness` is 0 for a mirror finish and 1 for fully diffuse. `emissive` adds self-illumination as a multiple of the base color.
+
+`unlit` shows the base color directly without scene lighting. When `unlit` and `receive_shadows` are both true, `unlit_shadows` controls how much falling shadows darken the surface, from 0 (none) to 1 (black in full shadow); lit surfaces ignore `unlit_shadows`. `double_sided` draws back faces as well as front faces.
+
+`cast_shadows` and `receive_shadows` control interaction with shadow-casting [`light_3d`](light-3d) nodes. A blended surface casts a shadow where its alpha is at least 0.5. Unlit and glowing surfaces cast shadows too, so turn `cast_shadows` off on a shape standing in for a light source. `shadow_catcher` shows only the shadows falling on the surface as transparent black, hides what sits behind it wherever alpha is non-zero, and casts no shadows, which grounds 3D objects onto a 2D background; see the [3D guide](../../guides/3d#lights-and-shadows).
+
+## Alpha and cut-out cards
+
+`opacity` multiplies the surface's alpha. Under the default `alpha_mode` of `blend`, any surface whose alpha is below 1 draws blended after opaque objects, ordered back to front by object center, so intersecting blended surfaces can sort in the wrong order.
+
+`alpha_mode` `mask` draws a cut-out card, such as a `text` raster on an unlit, double-sided `image_plane_3d`, together with the opaque objects so it writes depth and crossing cards order correctly. Texels whose combined alpha (`color` alpha × `opacity` × texture or raster alpha) is below `alpha_cutoff` (0.5 by default) are discarded, and the rest draw at full opacity and cast shadows shaped by the cut-out. On `image_plane_3d`, `alpha_mode` `mask` takes precedence over `opaque`. Combining `alpha_mode` `mask` with `shadow_catcher: true` fails `check`.
+
+## Textures and camera projection
+
+A raster wired into `texture` multiplies `color`, responds to lighting and shadows like the rest of the surface, and contributes its alpha to blending and masking. `sampling` defaults to `linear` (filtered with mipmaps when minified) and accepts `nearest` for hard-edged pixel art.
+
+How `texture` and `projector` behave depends on the object receiving the material:
+
+- On [`shape_3d`](shape-3d), `texture` without a `projector` maps through the primitive's texture coordinates. On [`model_3d`](model-3d), wiring a `material_3d` into `material` maps its `texture` through the model's first texture coordinates.
+- On [`text_3d`](text-3d), [`extrude_3d`](extrude-3d) and [`lathe_3d`](lathe-3d), a material with a `texture` fails the render unless it also has a `projector` wired.
+- On [`image_plane_3d`](image-plane-3d), the plane shows its own `source` raster and fails the render if its material has either a `texture` or a `projector`.
+
+Wiring a `scene` into `projector` projects `texture` from that scene's camera (chosen as [`render_3d`](render-3d) chooses it) in place of texture coordinates, so the texture maps onto any 3D object except `image_plane_3d`, including [`instance_3d`](instance-3d) copies. The texture fills the projector's view at its own aspect ratio using the camera's `fov` or `ortho_height`, `near` and `far`. Faces turned away from the projector, points outside its view and, while `projector_occlusion` is true, points hidden behind shadow-casting surfaces show `color` alone.
+
+The projector uses its own scene's transform at the frame being drawn, so use a dedicated still `camera_3d` if you want a fixed plate projection while the main render camera moves. Wiring `projector` without `texture` fails the render. A frame supports at most 8 distinct projectors.
+
+<NodeReference type="material_3d" />
+
+## Example
+
+A shared metallic gold material applied to a box and a sphere:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "material_3d",
+      "params": {
+        "color": "#e6b45a",
+        "metallic": 1,
+        "roughness": 0.25
+      }
+    },
+    { "id": 2, "type": "shape_3d", "params": { "position": [-1, 0, 0] } },
+    { "id": 3, "type": "shape_3d", "params": { "shape": "sphere", "position": [1, 0, 0] } },
+    { "id": 4, "type": "merge_3d" },
+    { "id": 5, "type": "render_3d" },
+    { "id": 6, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 2, "to_port": "material" },
+    { "from_node": 1, "to_node": 3, "to_port": "material" },
+    { "from_node": 2, "to_node": 4, "to_port": "objects" },
+    { "from_node": 3, "to_node": 4, "to_port": "objects" },
+    { "from_node": 4, "to_node": 5, "to_port": "scene" },
+    { "from_node": 5, "to_node": 6, "to_port": "source" }
+  ]
+}
+```

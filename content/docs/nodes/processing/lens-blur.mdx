@@ -1,0 +1,54 @@
+---
+title: Lens Blur
+description: Blurs a raster into circular or polygonal bokeh, with optional depth and mask inputs.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`lens_blur` blurs `source` like an out-of-focus camera lens. Every point spreads into an evenly lit disc (`blades: 0`) or polygon (`blades` from 3 to 16, turned clockwise by `rotation`), so bright highlights become bokeh instead of the Gaussian falloff of [`blur`](blur). Output bounds widen past the source's area by `radius` (capped at 4,096 pixels).
+
+Without `depth`, the whole source blurs by `radius`. With `depth` connected, each pixel blurs according to the red channel of `depth` (0 to 1, reading 0 where `depth` stores nothing). `focus` and `focus_range` use the same 0 to 1 range, not world units. For a `render_3d` depth output, 0 is its `depth_near` and 1 is its `depth_far`. A pixel stays within `focus_range` of `focus`, then blurs as `aperture * (|depth - focus| - focus_range)` up to `radius`. A blurred foreground spreads over what is behind it. A blurred background does not bleed over a sharp foreground. Wire a [`render_3d`](../scene/render-3d) node's `depth` output for post-render depth of field, or a gradient for tilt-shift.
+
+The optional `mask` input keeps regions sharp: where the channel chosen by `mask_mode` (`alpha`, `luma`, `red`, `green` or `blue`, literal) is 1, the pixel stays sharp and does not spread over neighbors; where it is 0, full blur applies; values between shrink the blur proportionally. Pair `render_3d`'s `depth` output with its `matte` output to keep specific objects crisp.
+
+Very large radii have softer bokeh edges.
+
+<NodeReference type="lens_blur" />
+
+## Examples
+
+Uniform hexagonal bokeh:
+
+```json
+{
+  "id": 2,
+  "type": "lens_blur",
+  "params": {
+    "radius": 12,
+    "blades": 6
+  }
+}
+```
+
+Depth of field from a `render_3d` node (id `9`). Objects in the first `mattes` entry (red channel) stay sharp:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 10,
+      "type": "lens_blur",
+      "params": {
+        "radius": 16,
+        "focus": 0.2,
+        "mask_mode": "red"
+      }
+    }
+  ],
+  "connections": [
+    { "from_node": 9, "from_port": "color", "to_node": 10, "to_port": "source" },
+    { "from_node": 9, "from_port": "depth", "to_node": 10, "to_port": "depth" },
+    { "from_node": 9, "from_port": "matte", "to_node": 10, "to_port": "mask" }
+  ]
+}
+```

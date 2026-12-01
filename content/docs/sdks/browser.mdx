@@ -15,7 +15,7 @@ Browser code builds and previews compositions. Your backend uploads media and cr
 | --------------------------------------- | ----------------------------------------------------------------------------------------------------- | ------------------ |
 | Build composition JSON                  | `@lumiscia/lumen-shared`                                                                              | Browser            |
 | Preview a composition                   | `@lumiscia/lumen-react` or `@lumiscia/lumen-svelte`, or `@lumiscia/lumen-preview` without a framework | Browser            |
-| Check a composition                     | `@lumiscia/lumen-bindings`                                                                            | Browser or Node.js |
+| Check or inspect a composition          | `@lumiscia/lumen-preview`                                                                             | Browser or Node.js |
 | Upload media, create and follow renders | `@lumiscia/lumen-sdk`                                                                                 | Server             |
 
 ## Build a composition
@@ -31,7 +31,7 @@ import { Composition, nodes as n } from "@lumiscia/lumen-shared";
 
 const composition = new Composition({
   renderSettings: { width: 1280, height: 720 },
-  timeline: { fps: 30, durationSeconds: 3 },
+  timeline: { fps: 30, durationFrames: 90 },
 }).addOutput(
   n.merge({
     base: n.background({ paint: [18, 24, 32, 255] }),
@@ -50,15 +50,15 @@ The preview needs a browser with WebGPU and `OffscreenCanvas`. WebGPU also needs
 
 ### Without a framework
 
-`@lumiscia/lumen-preview` is the preview the framework packages wrap. `mountPreview` puts a canvas in an element and plays the composition there.
+`@lumiscia/lumen-preview` is the preview runtime the framework packages wrap, and it bundles the WebAssembly engine bindings directly. `mountPreview` puts a canvas in an element and plays the composition there.
 
 ```bash
-npm install @lumiscia/lumen-preview @lumiscia/lumen-bindings @lumiscia/lumen-shared
+npm install @lumiscia/lumen-preview @lumiscia/lumen-shared
 ```
 
 ```ts
 import { createLumenPreview, mountPreview } from "@lumiscia/lumen-preview";
-import { runtime } from "@lumiscia/lumen-bindings/urls";
+import { runtime } from "@lumiscia/lumen-preview/urls";
 
 const preview = createLumenPreview();
 const session = mountPreview(document.querySelector("#player")!, {
@@ -67,6 +67,7 @@ const session = mountPreview(document.querySelector("#player")!, {
   media: { hero: file },
   runtime,
   loop: true,
+  range: { start: 0, end: 90 },
 });
 
 preview.subscribe(() => {
@@ -75,15 +76,94 @@ preview.subscribe(() => {
 });
 ```
 
-`mountPreview` takes the same inputs and playback options as the React and Svelte `Player`, plus `runtime`, the manifest of the [runtime files](#runtime-files). `session.setInputs()` changes them while it plays. It replaces every input, so one you leave out returns to its default, and an input that is unchanged does nothing. It serializes the composition on every call to pick up edits made in place, so call it when an input may have changed, not on every frame. `session.dispose()` stops the preview and removes the canvas.
+`mountPreview` takes the same inputs and playback options as the React and Svelte `Player` (including `range: { start, end }` with an exclusive `end`), plus `runtime`, the manifest of the [runtime files](#runtime-files).
 
-The object from `createLumenPreview()` is read-only: it has `subscribe`, `getSnapshot`, `play`, `pause`, `seek` and `whenReady`, and only the session mounted with it changes its state. `getSnapshot()` returns the same object until the state changes, then a new one, so it works with `useSyncExternalStore`.
+The returned `LumenPreviewSession` controls the mounted worker:
 
-`@lumiscia/lumen-preview` exports `createLumenPreview`, `mountPreview`, `LumenPreviewContext`, `LumenPreviewSession` and the types of their state, errors, options and callbacks, including `LumenRuntime`. Media decoding and audio are internal. Render failures are logged only after you set a log level with `setLogLevel`.
+- `session.setInputs(inputs)` replaces every input while it plays, so an omitted option returns to its default and an unchanged input does nothing. Call it when an input changes, not on every frame.
+- `session.setRenderScale(scale)` updates the preview's render resolution scale without reloading the composition.
+- `session.whenReady()` resolves with `null` once the current composition has drawn a frame and finished loading, or with the error that stopped it.
+- `session.check(composition, fonts?)`, `session.evaluate(composition, request)`, and `session.mediaDependencies(composition)` inspect any composition inside the preview worker without loading a second WebAssembly instance on the main thread. They work in both the full and 2D-only workers, need no loaded composition, and reject with an `AbortError` if the session is disposed.
+- `session.dispose()` stops the preview and removes the canvas.
+
+```ts
+const diagnostics = await session.check(composition, ["Inter"]);
+const inventory = await session.mediaDependencies(composition);
+const evaluated = await session.evaluate(composition, { frame: 30 });
+```
+
+The controller from `createLumenPreview()` is read-only: it exposes `subscribe`, `getSnapshot`, `play`, `pause`, `seek`, and `whenReady`, and only the session mounted with it changes its state. `getSnapshot()` returns the same object until state changes, then a new one, so it works with `useSyncExternalStore`.
+
+`@lumiscia/lumen-preview` exports `createLumenPreview`, `mountPreview`, `LumenPreviewContext`, `LumenPreviewSession`, and the types of their state, errors, options, and callbacks, including `LumenRuntime` and `LumenPreviewRange`. Media decoding and audio are internal. The engine logs nothing until you set the `logLevel` option (`off` by default).
+
+### Package exports
+
+`@lumiscia/lumen-preview` exposes these entry points:
+
+| Export                              | Use                                                                               |
+| ----------------------------------- | --------------------------------------------------------------------------------- |
+| `.`                                 | Core preview API (`createLumenPreview`, `mountPreview`, types).                   |
+| `./advanced`                        | Lower-level types and helpers for custom hosts.                                   |
+| `./preview`                         | Preview controller and session helpers.                                           |
+| `./bindings`                        | Main-thread WebAssembly bindings for browsers (`loadLumenBindings`).              |
+| `./node`                            | WebAssembly bindings for Node.js (`loadLumenBindings`).                           |
+| `./urls`, `./urls-2d`               | Default runtime manifests (`runtime` and `runtime2d`) without loading any binary. |
+| `./wasm`, `./wasm-2d`               | Full and 2D-only `.wasm` binaries for bundlers or copy steps.                     |
+| `./worker`, `./worker-2d`           | Full and 2D-only preview worker scripts.                                          |
+| `./audio-worker`, `./audio-worklet` | Audio worker and `AudioWorklet` scripts.                                          |
+
+## Player options
+
+The React and Svelte `Player` and `mountPreview` take these playback options. They apply live, without reloading or restarting playback.
+
+| Prop           | Default | Effect                                                                                                                                          |
+| -------------- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `loop`         | `false` | Plays on from the start of the range at its end, with no gap, audio included. Without it, playback stops on the last frame and calls `onEnded`. |
+| `rate`         | `1`     | Playback speed from `0.25` to `4`. Audio follows it, with its pitch.                                                                            |
+| `volume`       | `1`     | Audio level from `0` to `1`.                                                                                                                    |
+| `muted`        | `false` | Silences the audio without changing `volume`.                                                                                                   |
+| `range`        | `null`  | `{ start, end }` plays only frames `start` to `end - 1`. Seeks land inside it. `null` plays the whole composition.                              |
+| `onEnded`      |         | Called once when playback reaches the end of the range without `loop`.                                                                          |
+| `onTimeUpdate` |         | Called with `{ frame, timeMs }` at most once per frame shown. It doesn't re-render anything by itself.                                          |
+
+A value it can't use, such as a `rate` of 8 or an inverted `range`, is reported as an `invalid_option` error, and the whole update is rejected: the previous options stay in effect.
+
+### Media and fonts
+
+`media` maps each source name the composition uses to a file. A name is what a `media_in` `source`, an audio clip's `source_id`, a `model_3d` `source`, a `render_3d` `environment_map`, or a `color_grade` `lut_source` holds, including an `asset:<id>`. `fonts` maps a font family to a source.
+
+A source can be a URL string or `URL`, a `File` or `Blob`, or raw bytes. Only the entries the composition names are fetched, and each is released when the composition stops naming it. The preview takes each source's kind from the node that reads it. When an expression computes a source, give the entry a `kind` unless its blob's type says it: `{ kind: "video", source }`. The kinds are `image`, `video`, `audio`, `model`, `environment`, and `lut`. The preview reads every kind. Lumiscia renders can't use models, environment maps, or LUTs, which can't be uploaded there (see [What you can upload](../guides/media-sources#what-you-can-upload)).
+
+A source is found by its exact name, and the preview follows `lumen-server`'s rules: a source written as a URL (`https://...`), or with a `..` part, is `media.not_found` even when `media` has an entry under it. Name the source, such as `intro.mp4`, and put the URL in `media` under that name. See [Media sources](../guides/media-sources).
+
+A text node whose `font_family` names a registered family uses it. Other text falls back to Roboto, the font Lumen bundles.
+
+While anything the composition needs is loading, the preview holds its last frame and pauses playback, audio included.
+
+### Errors
+
+When something fails, the preview state's `error` holds the message and `errorCode` says what failed. `onError` receives the full `LumenPreviewError`, with its `code`, `message`, `diagnostics`, and `media`.
+
+| `errorCode`          | Meaning                                                                                                                                                                       |
+| -------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `webgpu_unavailable` | The browser or page has no WebGPU or `OffscreenCanvas`. WebGPU also needs HTTPS or localhost.                                                                                 |
+| `worker_failed`      | The worker or its wasm couldn't start, or the worker crashed. Check that both are served and that the page's CSP allows them (`worker-src`, `script-src 'wasm-unsafe-eval'`). |
+| `load_failed`        | The composition, or a media source or font it needs, failed to load. The preview tries again when an input changes.                                                           |
+| `render_failed`      | A frame failed to render. Playback pauses.                                                                                                                                    |
+| `audio_failed`       | An audio source couldn't be decoded. The video keeps playing.                                                                                                                 |
+| `invalid_option`     | A playback prop had a value the preview can't use. The previous props stay in effect.                                                                                         |
+
+When the engine rejects the composition, `diagnostics` list what is wrong and where, as [`lumen check`](../open-source/cli#lumen-check) does. A `render_failed` error has one diagnostic with the engine's code, such as `render.gpu` for a GPU fault or `render.limit` for a limit the composition exceeds.
+
+When a media source can't be used, `media` says which `source`, where the composition uses it, and why, with one of the codes `media.not_found`, `media.wrong_kind`, `media.unsupported`, `media.too_large`, or `media.decode`. It is `null` for other failures.
+
+When the engine rejects the composition, `diagnostics` list what is wrong and where, as [`lumen check`](../open-source/cli#lumen-check) does. A `render_failed` error has one diagnostic with the engine's code, such as `render.gpu` for a GPU fault or `render.limit` for a limit the composition exceeds.
+
+When a media source can't be used, `media` says which `source`, where the composition uses it, and why, with one of the codes `media.not_found`, `media.wrong_kind`, `media.unsupported`, `media.too_large`, or `media.decode`. It is `null` for other failures.
 
 ## Runtime files
 
-The preview renders in a worker that loads a wasm module, and plays audio through a second worker and an audio worklet. All four files come from `@lumiscia/lumen-bindings`, which names them in a manifest: `runtime` from `@lumiscia/lumen-bindings/urls`, or `runtime2d` from `@lumiscia/lumen-bindings/urls-2d` for the [2D-only build](#2d-only-build). Each entry is `{ file, url }`: `url` is where the file is served by default, found next to the package with Vite or plain ESM, and `file` is its name in a directory you host yourself.
+The preview renders in a worker that loads a wasm module, and plays audio through a second worker and an audio worklet. All four files ship inside `@lumiscia/lumen-preview`, which names them in a manifest: `runtime` from `@lumiscia/lumen-preview/urls`, or `runtime2d` from `@lumiscia/lumen-preview/urls-2d` for the [2D-only build](#2d-only-build). Each entry is `{ file, url }`: `url` is where the file is served by default, found next to the package with Vite or plain ESM, and `file` is its name in a directory you host yourself.
 
 | Entry          | `file` in `runtime`  | `file` in `runtime2d`   |
 | -------------- | -------------------- | ----------------------- |
@@ -92,7 +172,7 @@ The preview renders in a worker that loads a wasm module, and plays audio throug
 | `audioWorker`  | `audio-worker.js`    | `audio-worker.js`       |
 | `audioWorklet` | `audio-worklet.js`   | `audio-worklet.js`      |
 
-To host them yourself, from your own path or a CDN, copy the four files of one manifest from `@lumiscia/lumen-bindings` into one directory and pass its URL as `runtimeUrl`. The `/worker`, `/worker-2d`, `/wasm`, `/wasm-2d`, `/audio-worker` and `/audio-worklet` exports name each file for a copy step or a bundler's asset imports.
+To host them yourself, from your own path or a CDN, copy the four files of one manifest from `@lumiscia/lumen-preview` into one directory and pass its URL as `runtimeUrl`. The `/worker`, `/worker-2d`, `/wasm`, `/wasm-2d`, `/audio-worker`, and `/audio-worklet` exports name each file for a copy step or a bundler's asset imports.
 
 ```tsx
 <Player preview={preview} composition={composition} runtimeUrl="/lumen-runtime/" />
@@ -106,40 +186,44 @@ mountPreview(host, { preview, composition, runtime, runtimeUrl: "/lumen-runtime/
 
 The files can be on another origin that sends CORS headers. A worker on another origin starts from a `blob:` URL that imports it, so a Content Security Policy must allow `blob:` and that origin in `worker-src`, and `script-src` needs `'wasm-unsafe-eval'`.
 
-With Vite 6 or 7 and no `runtimeUrl`, keep `@lumiscia/lumen-bindings` out of the dev server's dependency pre-bundling, or the runtime files 404. Vite 8 and `vite build` need nothing.
+With Vite 6 or 7 and no `runtimeUrl`, keep `@lumiscia/lumen-preview` out of the dev server's dependency pre-bundling, or the runtime files 404. Vite 8 and `vite build` need nothing.
 
 ```js title="vite.config.js"
 export default defineConfig({
-  optimizeDeps: { exclude: ["@lumiscia/lumen-bindings"] },
+  optimizeDeps: { exclude: ["@lumiscia/lumen-preview"] },
 });
 ```
 
 ### 2D-only build
 
-The default build renders 2D and 3D nodes, and reads glTF models with Draco, meshopt and WebP compression. KTX2 textures stay out of the browser build, though `lumen` and `lumen-server` read them. A page that only shows 2D compositions can load the 2D-only build instead, which has no 3D and is about a quarter smaller to download (1.23 MB against 1.65 MB, brotli-compressed). It reports each 3D node as a `node.unsupported` error.
+The default build renders 2D and 3D nodes, and reads glTF models with Draco (2.2 or newer; EdgeBreaker predictive type 1 is not decoded), meshopt, and WebP compression. KTX2 textures stay out of the browser build, though `lumen` and `lumen-server` read them. Initial WebAssembly linear memory starts at 16 MiB and grows up to 2 GiB as needed.
 
-Import `Player` and `createLumenPreview` from `@lumiscia/lumen-react/2d` or `@lumiscia/lumen-svelte/2d`. With `mountPreview`, pass `runtime: runtime2d`. A bundler emits only the build a page imports.
+A page that only shows 2D compositions can load the 2D-only build instead, which strips all 13 3D node types and is smaller to download. It reports each 3D node as a `node.unsupported` error.
+
+Import `Player`, `createLumenPreview`, and (in React) `useLumenPreview` from `@lumiscia/lumen-react/2d` or `@lumiscia/lumen-svelte/2d`. With `mountPreview`, pass `runtime: runtime2d`. A bundler emits only the build a page imports.
 
 ```ts
-import { runtime2d } from "@lumiscia/lumen-bindings/urls-2d";
+import { runtime2d } from "@lumiscia/lumen-preview/urls-2d";
 
 mountPreview(host, { preview, composition, runtime: runtime2d });
 ```
 
 ## Check a composition
 
-`@lumiscia/lumen-bindings` loads the engine on the calling thread to inspect compositions without rendering them. Import it from the entry point that fits where the code runs:
+If you already have a mounted preview session, call `session.check()`, `session.evaluate()`, or `session.mediaDependencies()` to run inspection on the preview worker. To inspect compositions without mounting a player, load the engine on the calling thread from `@lumiscia/lumen-preview/bindings` (browsers) or `@lumiscia/lumen-preview/node` (Node.js):
 
-| Entry point                                                         | Use                                                                |
-| ------------------------------------------------------------------- | ------------------------------------------------------------------ |
-| `@lumiscia/lumen-bindings/urls`, `@lumiscia/lumen-bindings/urls-2d` | The [runtime manifests](#runtime-files), without loading any file. |
-| `@lumiscia/lumen-bindings`                                          | Browsers, with or without a bundler.                               |
-| `@lumiscia/lumen-bindings/node`                                     | Node.js.                                                           |
+| Entry point                                                       | Use                                                                |
+| ----------------------------------------------------------------- | ------------------------------------------------------------------ |
+| `@lumiscia/lumen-preview/urls`, `@lumiscia/lumen-preview/urls-2d` | The [runtime manifests](#runtime-files), without loading any file. |
+| `@lumiscia/lumen-preview/bindings`                                | Browsers, with or without a bundler.                               |
+| `@lumiscia/lumen-preview/node`                                    | Node.js.                                                           |
+
+`loadLumenBindings` returns `{ check, evaluate, mediaDependencies, modelInfo }`. In the browser you can pass `{ previewWasmUrl }` to load the wasm file from a custom URL.
 
 `check` returns the same diagnostics as [`lumen check`](../open-source/cli#lumen-check), each with a `severity`, a `code`, a JSON pointer `path`, the `node` it's about when there is one, and a `message`. Pass the font families the page provides, and it also warns of text in any other family, which renders in the default font:
 
 ```ts
-import { loadLumenBindings } from "@lumiscia/lumen-bindings";
+import { loadLumenBindings } from "@lumiscia/lumen-preview/bindings";
 
 const { check } = await loadLumenBindings();
 
@@ -149,16 +233,18 @@ const ok = diagnostics.every((diagnostic) => diagnostic.severity !== "error");
 
 `check` doesn't fetch media, so a missing file isn't one of its errors. Handle codes you don't know by their `severity`, because new codes can appear in a patch release.
 
+`evaluate(json, request)` evaluates composition expressions at a given frame and returns their resolved parameter values.
+
 `mediaDependencies(json)` lists what a composition needs before it renders: `{ media, dynamic, fonts }`. Each `media` entry has the `source` as written, the `kinds` it is read as, and its `uses`. Sources that an expression computes are in `dynamic`, and the font families its text names are in `fonts`.
 
-`modelInfo(bytes)` lists the animation clips, materials and cameras of a binary glTF (`.glb`), which a `model_3d` selects with `animation`, `texture_material` and `camera`:
+`modelInfo(bytes)` lists the animation clips, materials, and cameras of a binary glTF (`.glb`), which a `model_3d` selects with `animation`, `texture_material`, and `camera`:
 
 ```ts
 const { modelInfo } = await loadLumenBindings();
 const { animations, materials, cameras } = modelInfo(new Uint8Array(await file.arrayBuffer()));
 ```
 
-`mediaDependencies` and `modelInfo` throw on input they can't read. An engine failure is an `Error` with the engine's diagnostic `code`, `media` when a file is the cause, and `diagnostics` when a composition doesn't parse. The result types, such as `Diagnostic`, `MediaInventory` and `ModelInfo`, are in `@lumiscia/lumen-types`.
+`mediaDependencies`, `evaluate`, and `modelInfo` throw on input they can't read. An engine failure is an `Error` with the engine's diagnostic `code`, `media` when a file is the cause, and `diagnostics` when a composition doesn't parse. The result types, such as `Diagnostic`, `EvaluateRequest`, `MediaInventory`, and `ModelInfo`, are in `@lumiscia/lumen-types`.
 
 ## Render through your backend
 
@@ -198,6 +284,6 @@ export async function createRender(form: FormData) {
 }
 ```
 
-Lumiscia renders take uploaded images, video, audio and fonts. A `.glb` model, an environment map or a LUT can't be uploaded, so a composition that previews one can't render on Lumiscia (see [What you can upload](../guides/media-sources#what-you-can-upload)).
+Lumiscia renders take uploaded images, video, audio, and fonts. A `.glb` model, an environment map, or a LUT can't be uploaded, so a composition that previews one can't render on Lumiscia (see [What you can upload](../guides/media-sources#what-you-can-upload)).
 
 Before you submit a composition that came from the browser, check it against your own rules (allowed node types, size, duration), since the render is billed to your workspace. The [Preview to render](../guides/preview-to-render) guide covers the full workflow.

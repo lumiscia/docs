@@ -1,0 +1,26 @@
+---
+title: Sharpen
+description: Sharpens a raster with a halo-free unsharp mask on luminance.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`sharpen` adds back the difference between each pixel's brightness and a Gaussian-blurred copy at `radius`, scaled by `amount`. Differences below `threshold` are ignored, so faint grain stays untouched.
+
+Edges get no light or dark halos, and colors keep their hue. Alpha passes through unchanged.
+
+<NodeReference type="sharpen" />
+
+## Example
+
+```json
+{
+  "id": 1,
+  "type": "sharpen",
+  "params": {
+    "amount": 1.5,
+    "radius": 2,
+    "threshold": 0.02
+  }
+}
+```

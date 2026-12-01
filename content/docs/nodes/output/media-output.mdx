@@ -5,9 +5,13 @@ description: Converts its source into the final composition output.
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`media_output` marks the raster that becomes the rendered video. A composition has exactly one, with the last node of the graph connected to its `source` input.
+`media_output` marks the final output of a graph. Every composition and template has exactly one, with its last node connected to `source`.
 
-Lumen composites in linear light with 16-bit float precision. `media_output` encodes the result to sRGB and quantises it once, to the output's format. An opaque output, such as an MP4 or a JPEG, composites the frame over black first. 8-bit output is dithered, so smooth gradients don't band, while 8-bit images and colors written in the composition keep their exact codes.
+In the root composition, `source` must be a `raster`. In a template under `compositions`, `source` may be a `scene` instead, which makes every [`clip`](../compositing/clip) playing that template output a `scene` for [`merge_3d`](../scene/merge-3d) or [`render_3d`](../scene/render-3d).
+
+Lumen composites in 16-bit float precision, in the composition's `blend_space` (`linear` by default, or `srgb`).
+
+8-bit outputs are encoded to sRGB and quantized once. They are dithered so smooth gradients do not band, while 8-bit images and colors written in the composition keep their exact codes. Float outputs stay in linear light. An opaque output, such as MP4 or JPEG, composites the frame over black first.
 
 <NodeReference type="media_output" />
 

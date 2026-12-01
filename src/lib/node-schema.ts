@@ -59,6 +59,23 @@ function resolve(schema: ValueSchema | boolean | undefined) {
 const acceptsExpression = (schema: ValueSchema) =>
   schema.anyOf?.some((option) => option.$ref === expressionRef) ?? false;
 
+function hasNestedExpression(
+  schema: ValueSchema | boolean | undefined,
+  seen = new Set<ValueSchema>(),
+): boolean {
+  const resolved = resolve(schema);
+  if (!resolved || seen.has(resolved)) return false;
+  seen.add(resolved);
+  if (acceptsExpression(resolved)) return true;
+  if (resolved.anyOf?.some((option) => hasNestedExpression(option, seen))) return true;
+  if (Object.values(resolved.properties ?? {}).some((prop) => hasNestedExpression(prop, seen)))
+    return true;
+  if (hasNestedExpression(resolved.additionalProperties, seen)) return true;
+  if (hasNestedExpression(resolved.items, seen)) return true;
+  if (resolved.prefixItems?.some((item) => hasNestedExpression(item, seen))) return true;
+  return false;
+}
+
 // "entries" means the param is an object whose values accept expressions,
 // "fields" an object with named fields that accept expressions,
 // "items" an array whose items accept expressions.
@@ -70,12 +87,16 @@ export function getExpressionSupport(param: NodeParam): ExpressionSupport {
   const entry = resolve(schema.additionalProperties);
   const acceptsString = (option: ValueSchema) =>
     option.$ref === expressionRef || (option.type === "string" && !option.pattern && !option.enum);
-  if (entry?.anyOf?.some(acceptsString)) return "entries";
+  if (entry?.anyOf?.some(acceptsString) || hasNestedExpression(schema.additionalProperties)) {
+    return "entries";
+  }
 
-  if (Object.values(schema.properties ?? {}).some(acceptsExpression)) return "fields";
+  if (Object.values(schema.properties ?? {}).some((prop) => hasNestedExpression(prop))) {
+    return "fields";
+  }
 
-  const items = [resolve(schema.items), ...(schema.prefixItems ?? [])];
-  if (items.some((item) => item && acceptsExpression(item))) return "items";
+  const items = [schema.items, ...(schema.prefixItems ?? [])];
+  if (items.some((item) => hasNestedExpression(item))) return "items";
   return "none";
 }
 

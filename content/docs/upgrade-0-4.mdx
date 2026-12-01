@@ -15,7 +15,7 @@ Every `@lumiscia/lumen-*` package moved to 0.4.0 together, and the engine now re
 - Audio clips take whole-number `start_ms`, `duration_ms` and `source_start_ms`. `start_frame`, `duration_frames` and `source_start_seconds` are errors.
 - `metadata` must be an object, with a string `name` if set.
 - The `alpha_premultiply`, `channel_shuffle`, `curves` and `memo` nodes are gone. Every raster is premultiplied, so drop `alpha_premultiply`. Rename `curves` to [`color_grade`](nodes/processing/color-grade) and `curve_source` to `lut_source`. Drop `memo`: static branches are already reused across frames. Use a [`wgsl_shader`](nodes/processing/wgsl-shader) to rearrange channels.
-- `shape` lost `polygon` and `polygon_points`. Draw polygons with a [`path`](nodes/vector/path) node and closed path data.
+- `shape` lost `polygon` and `polygon_points`. Draw polygons with a `path` node and closed path data.
 - `media_in` `range_end` is the first frame past the range and is optional. Leave it out instead of setting `0` to play to the end.
 - `color_grade` `interpolation` takes `"nearest"` or `"linear"` instead of `0` or `1`, and enum params no longer fall back to their first option on an unknown value.
 - A `transform` pivot needs `custom_pivot: true`, and a custom `wgsl_shader` must declare `@workgroup_size(8, 8, 1)`.

@@ -5,9 +5,9 @@ description: Quantizes a raster with a canvas-anchored Bayer threshold matrix.
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`ordered_dither` reduces `source` to `levels` quantized steps (at least 2) using a Bayer threshold matrix (`bayer2`, `bayer4` or `bayer8`), trading flat banding for a crisp regular pattern. Source alpha is preserved.
+`ordered_dither` reduces `source` to `levels` quantized steps (2 to 65535; larger values give 65535) using a Bayer threshold matrix (`bayer2`, `bayer4` or `bayer8`), trading flat banding for a crisp regular pattern.
 
-With `mode: "ink_paper"`, brightness maps between the solid `ink` and `paper` colors. Both accept a solid color or color expression only; passing a gradient fails [`check`](../../open-source/cli#lumen-check). With `mode: "source"`, each RGB channel of `source` quantizes independently to `levels` steps.
+With `mode: "ink_paper"`, brightness maps between the solid `ink` and `paper` colors. Both accept a solid color or color expression only; passing a gradient fails [`check`](../../open-source/cli#lumen-check). The output's alpha is the source's alpha times the alpha of that `ink` to `paper` mix, so opaque colors keep the source's alpha and a transparent `paper` makes light areas transparent. With `mode: "source"`, each RGB channel of `source` quantizes independently to `levels` steps and the source's alpha is kept.
 
 The pattern is anchored to the canvas origin. `pitch` is the cell size in pixels and rounds to whole pixels at other render scales, so cell edges stay sharp.
 

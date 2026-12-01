@@ -135,18 +135,18 @@ A gradient object sets `type` and `stops`, plus optional geometry and color-spac
 }
 ```
 
-| Field           | Default               | Expressions | Description                                                                                                                                        |
-| --------------- | --------------------- | ----------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `type`          | Required              | Literal     | `linear_gradient`, `radial_gradient` or `conic_gradient`.                                                                                          |
-| `stops`         | Required              | Per stop    | One to eight stops, each `[offset, color]` or `{ "offset", "color" }`. The stop count is literal; each `offset` and `color` accepts an expression. |
-| `start`, `end`  | `[0, 0]`, `[1, 0]`    | Yes         | The line of a linear gradient.                                                                                                                     |
-| `center`        | `[0.5, 0.5]`          | Yes         | The center of a radial or conic gradient.                                                                                                          |
-| `radius`        | `[0.5, 0.5]`          | Yes         | A radial gradient's horizontal and vertical radius. A number (or number expression) sets both.                                                     |
-| `focal`         | `center`              | Yes         | Where a radial gradient's first stop sits, for an off-center highlight. If on or outside the circle, it moves 99% toward it from `center`.         |
-| `angle`         | `0`                   | Yes         | The start angle of a conic gradient, in degrees.                                                                                                   |
-| `spread`        | `pad`                 | Literal     | How the gradient continues past its ends: `pad`, `repeat` or `reflect`.                                                                            |
-| `units`         | `object_bounding_box` | Literal     | Whether points and radii are fractions of the shape's bounding box or pixels (`user_space`).                                                       |
-| `interpolation` | `srgb`                | Literal     | `srgb` blends the sRGB-encoded stops, and `linear_srgb` blends them in linear light.                                                               |
+| Field           | Default               | Expressions | Description                                                                                                                                                       |
+| --------------- | --------------------- | ----------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `type`          | Required              | Literal     | `linear_gradient`, `radial_gradient` or `conic_gradient`.                                                                                                         |
+| `stops`         | Required              | Per stop    | One to eight stops, each `[offset, color]` or `{ "offset", "color" }`. The stop count is literal; each `offset` and `color` accepts an expression.                |
+| `start`, `end`  | `[0, 0]`, `[1, 0]`    | Yes         | The line of a linear gradient.                                                                                                                                    |
+| `center`        | `[0.5, 0.5]`          | Yes         | The center of a radial or conic gradient.                                                                                                                         |
+| `radius`        | `[0.5, 0.5]`          | Yes         | A radial gradient's horizontal and vertical radius. A number (or number expression) sets both.                                                                    |
+| `focal`         | `center`              | Yes         | Where a radial gradient's first stop sits, for an off-center highlight. `null` means `center`. If on or outside the circle, it moves 99% toward it from `center`. |
+| `angle`         | `0`                   | Yes         | The start angle of a conic gradient, in degrees.                                                                                                                  |
+| `spread`        | `pad`                 | Literal     | How the gradient continues past its ends: `pad`, `repeat` or `reflect`.                                                                                           |
+| `units`         | `object_bounding_box` | Literal     | Whether points and radii are fractions of the shape's bounding box or pixels (`user_space`).                                                                      |
+| `interpolation` | `srgb`                | Literal     | `srgb` blends the sRGB-encoded stops, and `linear_srgb` blends them in linear light.                                                                              |
 
 Stop offsets are clamped to `0..1` and sorted by offset after expressions evaluate on each frame. An expression placed directly on a paint param (instead of inside a gradient object) evaluates to a solid color.
 

@@ -216,6 +216,7 @@ For `alignment_horizontal: "center"`, add `max_width / 2` to `position.x`. For `
 - `instance_3d` and `instance_2d` expressions on `count` floor and clamp to `0..100000` instead of failing out of range.
 - Pre-2.2 Draco glTF bitstreams and EdgeBreaker predictive (type 1) models no longer decode. Re-encode affected `.glb` files with Draco 2.2 or later.
 - `check` rejects a connection `from_port` other than a node's named outputs (`connection.invalid_from_port`), unknown `instance_data` names, `data` beside non-empty `copies`, `material_3d` with `alpha_mode: "mask"` and `shadow_catcher: true`, and scene-versus-raster template mismatches.
+- `check` also rejects wiring and values that would fail on every frame: a `wgsl_shader` with more than 16 `source` inputs, a `material_3d` or `model_3d` with a `projector` but no `texture`, a literal `supersample` or `dof_samples` of `0` on `render_3d`, a `render_3d` whose `mattes` has more than 4 names or a repeated name, and an `instance_2d` or `instance_3d` `count` above 100,000 or one that reads `instance`, `instance_count` or `instance_data`.
 - Rendering reports these diagnostics: `scene.matte_unused`, `scene.model_variant_unknown`, `font.no_outlines` (also from `text_2d`), `render.template_node`, `render.node_not_evaluated` and `render.ambiguous_node_frame`.
 
 ## Expressions
@@ -343,3 +344,12 @@ let format = render_project_to_path(&composition, &options, Path::new("out.mp4")
 - **`3d` feature flag:** All 13 3D `NodeKind` variants in `lumen-engine` are gated behind the `3d` Cargo feature (enabled automatically by `render`). If you depend on `lumen-engine` without `render` and match on 3D `NodeKind` variants, enable `features = ["3d"]`.
 
 See [Self-hosting](open-source/self-hosting#build-your-own-platform).
+
+## From a 0.7 beta
+
+If you built against `0.7.0-beta.0` or `0.7.0-beta.1`, these changed before 0.7.0:
+
+- `lens_blur`'s `blades` and `rotation` are renamed to `aperture_blades` and `aperture_rotation`, the names [`camera_3d`](nodes/scene/camera-3d) uses. The old names fail `check` with `node.unknown_param`.
+- `lens_distortion`'s `center` is in canvas pixels, like `radial_blur`'s, and defaults to the canvas center. Replace a fractional center such as `[0.5, 0.5]` with `[width / 2, height / 2]`, or leave it out.
+- `@lumiscia/lumen-preview/advanced` is removed.
+- Most of the `check` rejections listed under [other composition changes](#other-composition-changes) failed only at render in the betas, so `check` may now reject a composition a beta accepted.

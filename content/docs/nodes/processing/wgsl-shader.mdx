@@ -5,7 +5,7 @@ description: Runs a custom WGSL compute shader over zero or more rasters.
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`wgsl_shader` runs your own WGSL compute shader over zero or more rasters connected to `source` (up to 16). Use it for custom image effects or generator shaders the built-in nodes do not cover.
+`wgsl_shader` runs your own WGSL compute shader over zero or more rasters connected to `source` (up to 16; wiring more fails `check`). Use it for custom image effects or generator shaders the built-in nodes do not cover.
 
 `source` is optional. With no `source` connected, the shader runs over the full composition canvas and `input0` reads as transparent, so you can generate procedural patterns directly without a dummy input.
 

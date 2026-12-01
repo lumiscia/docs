@@ -9,7 +9,7 @@ import { NodeReference } from "@/src/components/mdx/node-reference";
 
 ## Procedural copies
 
-Set `count` from 0 to 100,000 (an animated expression floors and clamps to `0..100000`). `position`, `rotation`, `scale` and `tint` evaluate once per copy, with the expression globals `instance` (the copy's index from 0) and `instance_count` (`count`). Anywhere else these globals are an error.
+Set `count` from 0 to 100,000 (an animated expression floors and clamps to `0..100000`). `position`, `rotation`, `scale` and `tint` evaluate once per copy, with the expression globals `instance` (the copy's index from 0) and `instance_count` (`count`). Anywhere else these globals are an error, and reading them in `count` fails `check`.
 
 | Layout | `position`                                                                                             |
 | ------ | ------------------------------------------------------------------------------------------------------ |

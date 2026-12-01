@@ -9,7 +9,7 @@ import { NodeReference } from "@/src/components/mdx/node-reference";
 
 ## Procedural mode
 
-In procedural mode, `count` sets how many copies to draw (`0` to `100000`, `0` draws nothing). `count` accepts an [expression](../../expressions) evaluated once per frame, floored and clamped to `0..100000`; it can read `frame` and canvas globals, but not `instance` or `data`.
+In procedural mode, `count` sets how many copies to draw (`0` to `100000`, `0` draws nothing). `count` accepts an [expression](../../expressions) evaluated once per frame, floored and clamped to `0..100000`; it can read `frame` and canvas globals, and reading `instance`, `instance_count` or `instance_data` there fails `check`.
 
 `position`, `scale`, `rotation`, `anchor`, `opacity`, and `tint` are evaluated once per copy and can read:
 

@@ -7,8 +7,9 @@
     "build": "vp build",
     "preview": "vp preview --port 3001",
     "typegen": "vp exec wrangler types",
-    "deploy:dry-run": "vp build && vp exec wrangler deploy --dry-run",
-    "deploy": "vp build && vp exec wrangler deploy",
+    "deploy:dry-run": "vp exec vp build && vp exec wrangler deploy --env=\"\" --dry-run",
+    "deploy": "vp exec vp build && vp exec wrangler deploy --env=\"\"",
+    "deploy:beta": "DOCS_ORIGIN=https://beta-docs.lumiscia.com vp exec vp build && vp exec wrangler deploy --env beta",
     "postinstall": "fumadocs-mdx"
   },
   "dependencies": {

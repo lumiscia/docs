@@ -57,7 +57,7 @@ House style for docs prose. When in doubt, cut.
 - Use lists only when items are parallel or order matters. Don't pad a list to three items.
 - Call a thing by the same name every time. Use the glossary terms below.
 - Product prose says Lumiscia. Say Lumen only for the open-source engine, the `@lumiscia/lumen-*` packages, and the SDK's `Lumen` class.
-- In examples, read the key from `LUMISCIA_API_KEY` and set `baseUrl` to `https://api.lumiscia.com/v1`.
+- In examples, read the key from `LUMISCIA_API_KEY`. Omit `baseUrl`, which defaults to the hosted API, except when pointing at `lumen-server`.
 - Examples must run. Verify APIs, options, routes, prices, and limits against the source repositories; never invent them.
 - Keep hedges that carry meaning (security, limits, beta caveats). Cut the ones that don't.
 - Describe what users can observe or control. Leave out engine internals such as shader math, tiling, GPU or CPU placement, caching, and internal types.

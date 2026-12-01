@@ -8,10 +8,7 @@ Set `webhookUrl` when you create a render, and Lumiscia sends a `POST` to that U
 ```ts
 import { Lumen } from "@lumiscia/lumen-sdk";
 
-const lumen = new Lumen({
-  apiKey: process.env.LUMISCIA_API_KEY!,
-  baseUrl: "https://api.lumiscia.com/v1",
-});
+const lumen = new Lumen({ apiKey: process.env.LUMISCIA_API_KEY! });
 
 const { id } = await lumen.render(composition, {
   webhookUrl: "https://example.com/webhooks/lumiscia",

@@ -28,10 +28,7 @@ interface Env {
 
 export default {
   async fetch(_request: Request, env: Env): Promise<Response> {
-    const lumen = new Lumen({
-      apiKey: env.LUMISCIA_API_KEY,
-      baseUrl: "https://api.lumiscia.com/v1",
-    });
+    const lumen = new Lumen({ apiKey: env.LUMISCIA_API_KEY });
 
     const plate = await lumen.createUrlMedia({
       fileName: "plate.jpg",

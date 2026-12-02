@@ -7,7 +7,7 @@ import { NodeReference } from "@/src/components/mdx/node-reference";
 
 `halftone` redraws `source` as a print-screen grid of `round` dots or `line` bars in `ink` on `paper`. Each cell draws a dot or line sized to the darkness at its center. A flat color produces uniform dots, and black fills the cell.
 
-The grid is anchored to the canvas origin, so the pattern stays still when the source moves. Source alpha is preserved. Both `ink` and `paper` take a solid color or color expression only; passing a gradient fails [`check`](../../open-source/cli#lumen-check).
+The grid is anchored to the canvas origin, so the pattern stays still when the source moves. Both `ink` and `paper` take a solid color or color expression only; passing a gradient fails [`check`](../../open-source/cli#lumen-check). The output's alpha is the source's alpha times the alpha of the `ink` and `paper` mix at each pixel, so opaque colors keep the source's alpha and a transparent `paper` leaves only the dots.
 
 <NodeReference type="halftone" />
 

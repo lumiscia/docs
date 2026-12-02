@@ -162,6 +162,8 @@ const label = n.text({
 });
 ```
 
+A condition also sets a boolean param directly, such as `merge_3d`'s `visible` or `pixel_sort`'s `reverse`. `n.merge_3d({ objects, visible: frame.gte(108) })` shows the group from frame 108 on.
+
 ### Text from values
 
 `format(value, decimals, width, fill)` turns a number into text, and `concat(...)` joins strings and numbers. Together they make a frame counter:

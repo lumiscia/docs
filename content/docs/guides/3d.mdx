@@ -111,7 +111,7 @@ Wire a scene containing a camera into `material_3d.projector` to project `textur
 Constraints to keep in mind:
 
 - A textured material without a `projector` fails the render on `text_3d`, `extrude_3d` and `lathe_3d`.
-- A `projector` without a `texture` fails the render.
+- A `projector` without a `texture` fails `check`.
 - An `image_plane_3d` shows its own `source` and fails the render if its `material_3d` has either a `texture` or a `projector`.
 - A frame supports at most 8 distinct projectors.
 

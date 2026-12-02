@@ -5,7 +5,7 @@ description: Applies or removes radial lens distortion and chromatic aberration.
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`lens_distortion` bends `source` with radial lens distortion and optional lateral chromatic aberration. Positive `k1` gives barrel distortion and negative `k1` gives pincushion. `k2` acts mostly near the corners. Distance from the optical `center` is measured in half-diagonals of the frame, so the corners are at 1. With `direction: "distort"`, a pixel at offset `p` reads the source at `p * (1 + k1 * r² + k2 * r⁴)`.
+`lens_distortion` bends `source` with radial lens distortion and optional lateral chromatic aberration. Positive `k1` gives barrel distortion and negative `k1` gives pincushion. `k2` acts mostly near the corners. `center` is the optical center in canvas pixels, like [`radial_blur`](radial-blur)'s, and defaults to the canvas center (`[width / 2, height / 2]`). Distance from it is measured in half-diagonals of the frame, so the corners are at 1. With `direction: "distort"`, a pixel at offset `p` reads the source at `p * (1 + k1 * r² + k2 * r⁴)`.
 
 With `direction: "undistort"`, the node inverts that mapping to remove distortion with the same `k1` and `k2` coefficients. To match graphics to filmed footage, either undistort the footage or apply the footage's coefficients with `direction: "distort"` to the graphics.
 

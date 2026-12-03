@@ -5,15 +5,17 @@ description: Builds each RGBA channel from channels or luma of source, an option
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`channels` builds each output channel (`red`, `green`, `blue`, `alpha`) from a channel of `source`, a channel of the optional `other` input, the luma of either, `zero` or `one`. Use it to drive a layer's alpha from another raster's luminance, extract a single channel from a [`render_3d`](../scene/render-3d) `matte` output, or swizzle color channels.
+`channels` builds each output channel (`red`, `green`, `blue`, `alpha`) from a channel of `source`, a channel of the optional `other` input, the luma of either, `zero` or `one`. Use it to drive a layer's alpha from another raster's luminance, turn one channel of a [`render_3d`](../scene/render-3d) `matte` output into alpha, or swizzle color channels.
 
 The output covers the area of `source`. `other` is sampled at the same canvas pixels and reads as transparent outside its own area. Choosing any `other_*` option when nothing is connected to `other` is an error.
 
-The four channel selectors are literal values and do not accept expressions.
+Color channels are read with alpha divided out. A `render_3d` `matte` output isn't a color: each of its four channels is separate coverage. To read one, connect it to `other` and set `other_is_matte` to `true`, which reads all four channels as stored.
+
+The four channel selectors and `other_is_matte` are literal values and do not accept expressions.
 
 <NodeReference type="channels" />
 
-## Example
+## Examples
 
 Use another raster's luma as the alpha channel of `source`:
 
@@ -39,6 +41,33 @@ Use another raster's luma as the alpha channel of `source`:
     { "from_node": 1, "to_node": 3, "to_port": "source" },
     { "from_node": 2, "to_node": 3, "to_port": "other" },
     { "from_node": 3, "to_node": 4, "to_port": "source" }
+  ]
+}
+```
+
+Keep only the object named `hero` from a 3D render. Its matte is the red channel because `hero` is first in `mattes`:
+
+```json
+{
+  "nodes": [
+    { "id": 1, "type": "shape_3d", "params": { "matte": "hero", "position": [-1, 0, 0] } },
+    { "id": 2, "type": "shape_3d", "params": { "position": [1, 0, 0] } },
+    { "id": 3, "type": "merge_3d" },
+    { "id": 4, "type": "render_3d", "params": { "mattes": ["hero"] } },
+    {
+      "id": 5,
+      "type": "channels",
+      "params": { "alpha": "other_red", "other_is_matte": true }
+    },
+    { "id": 6, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 3, "to_port": "objects" },
+    { "from_node": 2, "to_node": 3, "to_port": "objects" },
+    { "from_node": 3, "to_node": 4, "to_port": "scene" },
+    { "from_node": 4, "from_port": "color", "to_node": 5, "to_port": "source" },
+    { "from_node": 4, "from_port": "matte", "to_node": 5, "to_port": "other" },
+    { "from_node": 5, "to_node": 6, "to_port": "source" }
   ]
 }
 ```

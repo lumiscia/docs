@@ -117,7 +117,7 @@ Constraints to keep in mind:
 
 ## Lights and shadows
 
-[`light_3d`](../nodes/scene/light-3d) is a `directional` light like the sun, a `point` light, a `spot` light or an `ambient` fill. `intensity` is a unitless multiplier (3 by default), and point and spot lights fall off with the square of the distance.
+[`light_3d`](../nodes/scene/light-3d) is a `directional` light like the sun, a `point` light, a `spot` light or an `ambient` fill, which lights surfaces facing up more than those facing down. `intensity` is a unitless multiplier (3 by default), and point and spot lights fall off with the square of the distance.
 
 `render_3d` also lights every surface from all around with an environment (a built-in studio by default), which gives metals reflections. Its `environment` param sets that light's brightness, and `0` turns it off.
 

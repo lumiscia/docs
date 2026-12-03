@@ -68,7 +68,7 @@ Each node needs an `id` that is unique in the graph and a `type`. Params you lea
       "opacity": "=progress(0, 1s)"
     }
   },
-  { "id": 6, "type": "raster_multimerge" },
+  { "id": 6, "type": "multimerge" },
   { "id": 7, "type": "media_output" }
 ]
 ```
@@ -79,7 +79,7 @@ Both the gradient stop color and the text's `opacity` use [expressions](../expre
 <Step>
 ### Connect them
 
-Connections run from a node's output (`from_port` defaults to `"output"`) to a named input port (`to_port`) of the same kind. Here `shape_2d` outputs `geometry` into `fill_2d`, `fill_2d` outputs a `drawing` into `render_2d`, `raster_multimerge` stacks the three `raster` layers in order, and `media_output` encodes what reaches its `source`.
+Connections run from a node's output (`from_port` defaults to `"output"`) to a named input port (`to_port`) of the same kind. Here `shape_2d` outputs `geometry` into `fill_2d`, `fill_2d` outputs a `drawing` into `render_2d`, `multimerge` stacks the three `raster` layers in order, and `media_output` encodes what reaches its `source`.
 
 ```json
 [
@@ -142,7 +142,7 @@ The finished composition:
         "opacity": "=progress(0, 1s)"
       }
     },
-    { "id": 6, "type": "raster_multimerge" },
+    { "id": 6, "type": "multimerge" },
     { "id": 7, "type": "media_output" }
   ],
   "connections": [

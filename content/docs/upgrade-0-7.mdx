@@ -114,6 +114,29 @@ Setting-by-setting mapping from `path` and `shape`:
 | `repeat`                                                                                                 | [`instance_2d`](nodes/vector/instance-2d) between styles and `render_2d`, using `instance` and `instance_count`; set copy `anchor` to the geometry's `position + anchor` to rotate copies in place |
 | Raster output                                                                                            | `render_2d` output (combine multiple styles with `merge_2d` first)                                                                                                                                 |
 
+### `raster_multimerge` is now `multimerge`
+
+`raster_multimerge` is renamed to [`multimerge`](nodes/compositing/multimerge). Its params, its `layers` input and its output are unchanged. The old name has no alias and fails `check` with `node.unknown_type`:
+
+<Tabs items={["0.6", "0.7"]}>
+<Tab value="0.6">
+
+```json
+{ "id": 4, "type": "raster_multimerge" }
+```
+
+</Tab>
+<Tab value="0.7">
+
+```json
+{ "id": 4, "type": "multimerge" }
+```
+
+</Tab>
+</Tabs>
+
+In the composition builder, `n.raster_multimerge({ layers })` is now `n.multimerge({ layers })`.
+
 ### 3D materials moved to `material_3d`
 
 The 10 material params (`color`, `metallic`, `roughness`, `emissive`, `opacity`, `unlit`, `double_sided`, `cast_shadows`, `receive_shadows`, `shadow_catcher`) are removed from [`shape_3d`](nodes/scene/shape-3d), [`text_3d`](nodes/scene/text-3d) and [`image_plane_3d`](nodes/scene/image-plane-3d). Move them to a [`material_3d`](nodes/scene/material-3d) node and wire it into the object's `material` input:
@@ -214,6 +237,9 @@ For `alignment_horizontal: "center"`, add `max_width / 2` to `position.x`. For `
 
 - `wgsl_shader` inputs, outputs and color uniforms follow the new [`blend_space`](composition-format#blend-space) setting. The default `linear` renders as before.
 - `instance_3d` and `instance_2d` expressions on `count` floor and clamp to `0..100000` instead of failing out of range.
+- `boolean` sizes its output by `operation`, where 0.6 always used the size of `a`. `union` and `xor` take the larger width and height, `intersect` takes the smaller, and `subtract` keeps `a`'s.
+- `color_grade` uses inline LUT stops exactly as written (up to 256), so `interpolation: "nearest"` gives only the colors you list. It also reads `.cube` domains that reach past 1.
+- `color_grade`, `levels` and `hue_saturation` pass the source through unchanged at neutral settings. In 0.6 they clipped light brighter than white.
 - Pre-2.2 Draco glTF bitstreams and EdgeBreaker predictive (type 1) models no longer decode. Re-encode affected `.glb` files with Draco 2.2 or later.
 - `check` rejects a connection `from_port` other than a node's named outputs (`connection.invalid_from_port`), unknown `instance_data` names, `data` beside non-empty `copies`, `material_3d` with `alpha_mode: "mask"` and `shadow_catcher: true`, and scene-versus-raster template mismatches.
 - `check` also rejects wiring and values that would fail on every frame: a `wgsl_shader` with more than 16 `source` inputs, a `material_3d` or `model_3d` with a `projector` but no `texture`, a literal `supersample` or `dof_samples` of `0` on `render_3d`, a `render_3d` whose `mattes` has more than 4 names or a repeated name, and an `instance_2d` or `instance_3d` `count` above 100,000 or one that reads `instance`, `instance_count` or `instance_data`.
@@ -349,6 +375,8 @@ See [Self-hosting](open-source/self-hosting#build-your-own-platform).
 
 If you built against `0.7.0-beta.0` or `0.7.0-beta.1`, these changed before 0.7.0:
 
+- `raster_multimerge` is renamed to [`multimerge`](#raster_multimerge-is-now-multimerge).
+- `boolean` output sizes, inline LUT stops, `.cube` domains past 1 and neutral grades changed as listed under [other composition changes](#other-composition-changes).
 - `lens_blur`'s `blades` and `rotation` are renamed to `aperture_blades` and `aperture_rotation`, the names [`camera_3d`](nodes/scene/camera-3d) uses. The old names fail `check` with `node.unknown_param`.
 - `lens_distortion`'s `center` is in canvas pixels, like `radial_blur`'s, and defaults to the canvas center. Replace a fractional center such as `[0.5, 0.5]` with `[width / 2, height / 2]`, or leave it out.
 - `@lumiscia/lumen-preview/advanced` is removed.

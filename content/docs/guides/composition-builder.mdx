@@ -39,7 +39,7 @@ const composition = new Composition({
   renderSettings: { width: 1280, height: 720 },
   timeline: { fps: 30, durationFrames: 120 },
 }).addOutput(
-  n.raster_multimerge({
+  n.multimerge({
     layers: [
       n.background({ paint: [18, 24, 32, 255] }),
       n.text({ content: "Lumiscia", font_size: 96, position: [120, 300] }),
@@ -48,7 +48,7 @@ const composition = new Composition({
 );
 ```
 
-A variadic port such as `layers`, `objects` or `drawings` takes an array. `raster_multimerge` stacks its `layers` in order, so the title draws over the background. A value read by two nodes becomes one node with two readers, so you can keep a value in a variable and reuse it.
+A variadic port such as `layers`, `objects` or `drawings` takes an array. `multimerge` stacks its `layers` in order, so the title draws over the background. Its output covers the first layer's area. A value read by two nodes becomes one node with two readers, so you can keep a value in a variable and reuse it.
 
 Ports carry five kinds: `raster`, `scene`, `geometry`, `drawing` and `material`. TypeScript checks port kinds at compile time, matching the `connection.wrong_kind` check in [`lumen check`](../open-source/cli#lumen-check). [Connections](../composition-format#connections) lists each node's port names and kinds.
 
@@ -66,7 +66,7 @@ const title = composition.addNode({
   params: { content: "Lumiscia", font_size: 96, position: [120, 300] },
 });
 const stack = composition.addNode({
-  type: "raster_multimerge",
+  type: "multimerge",
   inputs: { layers: [background, title] },
 });
 composition.addNode({ type: "media_output", inputs: { source: stack } });
@@ -319,7 +319,7 @@ const composition = new Composition({
   renderSettings: { width: 1280, height: 720 },
   timeline: { fps: 30, durationFrames: 120 },
 }).addOutput(
-  n.raster_multimerge({
+  n.multimerge({
     layers: [
       n.background({ paint: [18, 24, 32, 255] }),
       n.transform({

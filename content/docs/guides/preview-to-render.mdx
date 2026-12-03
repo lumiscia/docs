@@ -26,8 +26,9 @@ export function Editor({ file }: { file: File }) {
         timeline: { fps: 30, durationFrames: 90 },
       })
         .addOutput(
-          n.raster_multimerge({
+          n.multimerge({
             layers: [
+              n.background({ paint: [18, 24, 32, 255] }),
               n.media_in({ kind: "image", source: "hero" }),
               n.render_2d({
                 drawing: n.fill_2d({

@@ -44,7 +44,7 @@ One `render_3d` serves every connected output in a single walk of the scene (and
 
 `mattes` takes up to 4 unique literal strings (more, or a repeated name, fails `check`), mapped in order to the red, green, blue and alpha channels of the `matte` output. Any object whose `matte` param matches one of those names, or that inherits it from an enclosing [`merge_3d`](merge-3d), [`instance_3d`](instance-3d) or [`particles_3d`](particles-3d), writes its visible coverage into that channel.
 
-Matte edges are antialiased together with `color` by `supersample`, so they line up cleanly when fed into a [`merge`](../compositing/merge) with `mask_mode` set to `red`, `green`, `blue` or `alpha`. A name in `mattes` that no object uses leaves its channel at 0 and emits a `scene.matte_unused` warning when `matte` is drawn.
+Matte edges are antialiased together with `color` by `supersample`, so they line up cleanly when fed into a [`merge`](../compositing/merge) with `mask_mode` set to `red`, `green`, `blue` or `alpha`. To read one in [`channels`](../processing/channels), connect `matte` to `other` and set `other_is_matte`. A name in `mattes` that no object uses leaves its channel at 0 and emits a `scene.matte_unused` warning when `matte` is drawn.
 
 <NodeReference type="render_3d" />
 

@@ -7,6 +7,8 @@ import { NodeReference } from "@/src/components/mdx/node-reference";
 
 `hue_saturation` rotates hue, scales saturation and offsets lightness. It works on the sRGB-encoded color. Set `saturation` to `0` for grayscale.
 
+At neutral settings (`hue_degrees` a multiple of 360, `saturation` 1 and `lightness` 0), the source passes through unchanged, so light brighter than white is kept. At any other setting, color is clamped to 0 to 1 (SDR).
+
 <NodeReference type="hue_saturation" />
 
 ## Example

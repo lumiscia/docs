@@ -236,7 +236,7 @@ For `alignment_horizontal: "center"`, add `max_width / 2` to `position.x`. For `
 ### Other composition changes
 
 - `wgsl_shader` inputs, outputs and color uniforms follow the new [`blend_space`](composition-format#blend-space) setting. The default `linear` renders as before.
-- `instance_3d` and `instance_2d` expressions on `count` floor and clamp to `0..100000` instead of failing out of range.
+- `instance_3d` expressions on `count` floor and clamp to `0..100000` instead of failing out of range.
 - `boolean` sizes its output by `operation`, where 0.6 always used the size of `a`. `union` and `xor` take the larger width and height, `intersect` takes the smaller, and `subtract` keeps `a`'s.
 - `color_grade` uses inline LUT stops exactly as written (up to 256), so `interpolation: "nearest"` gives only the colors you list. It also reads `.cube` domains that reach past 1.
 - `color_grade`, `levels` and `hue_saturation` pass the source through unchanged at neutral settings. In 0.6 they clipped light brighter than white.

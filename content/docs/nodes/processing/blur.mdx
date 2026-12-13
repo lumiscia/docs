@@ -9,6 +9,8 @@ import { NodeReference } from "@/src/components/mdx/node-reference";
 
 `blur` averages color in the composition's `blend_space`. Set it to `srgb` to match browser blurs.
 
+The blur spreads past the source's pixels but not past its size, so a source smaller than the canvas, such as an image or a `background` with a `width` and `height`, is cut off at its own edges. Put it through a [`transform`](transform) first to give it the canvas's size. `shadow`, `glow`, `lens_blur`, `directional_blur` and `erode_dilate` stop at the source's size the same way.
+
 <NodeReference type="blur" />
 
 ## Example

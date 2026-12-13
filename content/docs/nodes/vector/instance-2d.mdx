@@ -9,7 +9,7 @@ import { NodeReference } from "@/src/components/mdx/node-reference";
 
 ## Procedural mode
 
-In procedural mode, `count` sets how many copies to draw (`0` to `100000`, `0` draws nothing). `count` accepts an [expression](../../expressions) evaluated once per frame, floored and clamped to `0..100000`; it can read `frame` and canvas globals, and reading `instance`, `instance_count` or `instance_data` there fails `check`.
+In procedural mode, `count` sets how many copies to draw (`0` to `16384`, `0` draws nothing). `count` accepts an [expression](../../expressions) evaluated once per frame, floored and clamped to `0..16384`; it can read `frame` and canvas globals, and reading `instance`, `instance_count` or `instance_data` there fails `check`.
 
 `position`, `scale`, `rotation`, `anchor`, `opacity`, and `tint` are evaluated once per copy and can read:
 
@@ -21,7 +21,7 @@ In procedural mode, `count` sets how many copies to draw (`0` to `100000`, `0` d
 
 ## Literal copies mode
 
-Set `copies` to an array of up to 100,000 literal objects (`{ position, scale, rotation, anchor, opacity, tint }`) to place copies by hand without expressions. Omitted fields take the defaults of the matching params. When `copies` is non-empty, setting `count`, `position`, `scale`, `rotation`, `anchor`, `opacity`, `tint`, or `data` fails `check`.
+Set `copies` to an array of up to 16,384 literal objects (`{ position, scale, rotation, anchor, opacity, tint }`) to place copies by hand without expressions. Omitted fields take the defaults of the matching params. When `copies` is non-empty, setting `count`, `position`, `scale`, `rotation`, `anchor`, `opacity`, `tint`, or `data` fails `check`.
 
 ## Nesting and limits
 

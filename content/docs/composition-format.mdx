@@ -72,12 +72,12 @@ A few operations always work in linear light in either blend space: `render_3d` 
 
 ## Shaders
 
-`shaders` maps identifier names (`^[A-Za-z_][A-Za-z0-9_]*$`) to WGSL compute shader source strings. Any [`wgsl_shader`](nodes/processing/wgsl-shader) node in the root composition or in a template can reference an entry with `"shader:<name>"`.
+`shaders` maps identifier names (`^[A-Za-z_][A-Za-z0-9_]*$`) to WGSL compute shader source strings. Any [`wgsl_shader`](nodes/processing/wgsl-shader) node in the root composition or in a template can reference an entry with `"shader:<name>"`. Each source is at most 262,144 bytes (256 KiB), and its entry point must be `@compute @workgroup_size(8, 8, 1) fn cs_main(...)`.
 
 ```json
 {
   "shaders": {
-    "tint": "struct Uniforms { strength: f32 };\n@compute @workgroup_size(8, 8) fn main(@builtin(global_invocation_id) id: vec3<u32>) { ... }"
+    "tint": "struct Uniforms { strength: f32 };\n@compute @workgroup_size(8, 8, 1) fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) { ... }"
   },
   "nodes": [
     {

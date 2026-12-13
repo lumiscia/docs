@@ -277,8 +277,8 @@ const vignette = wgslShader({
   name: "vignette",
   uniforms: { strength: "f32" },
   shader: `
-    @compute @workgroup_size(8, 8)
-    fn main(@builtin(global_invocation_id) id: vec3<u32>) {
+    @compute @workgroup_size(8, 8, 1)
+    fn cs_main(@builtin(global_invocation_id) id: vec3<u32>) {
       let size = vec2<u32>(lumen.resolution);
       if (id.x >= size.x || id.y >= size.y) { return; }
       let uv = (vec2<f32>(id.xy) + 0.5) / lumen.resolution - 0.5;

@@ -1,0 +1,53 @@
+---
+title: Offset 2D
+description: Grows or shrinks a 2D geometry outline in untransformed pixels.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`offset_2d` expands its input `geometry` outward by `offset` (in the geometry's untransformed pixels), rounding corners as it grows, or shrinks it inward when negative. A shape shrunk past its middle vanishes. Chained `offset_2d` nodes add their offsets.
+
+Both [`fill_2d`](fill-2d) and [`stroke_2d`](stroke-2d) follow the offset outline. A stroke centers on it. See [`stroke_2d`](stroke-2d#caps-joins-trim-and-dashes) for how joins, trim and dash behave.
+
+The offset is measured from the filled outline, so open contours on a [`path_2d`](path-2d) count as closed by their closing segment for both fill and stroke. On a stroked offset path, `trim_start`, `trim_end`, and `dash` measure along the original outline and carry across to the offset outline.
+
+`offset_2d` outputs `geometry` for 2D styling and clipping; `extrude_3d` and `lathe_3d` reject offset geometry at render time.
+
+<NodeReference type="offset_2d" />
+
+## Example
+
+Growing a shape outward by 12 pixels to create a border behind the original fill:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "shape_2d",
+      "params": {
+        "geometry_kind": "rectangle",
+        "width": 240,
+        "height": 120,
+        "border_radius": 16,
+        "position": [520, 300]
+      }
+    },
+    { "id": 2, "type": "offset_2d", "params": { "offset": 12 } },
+    { "id": 3, "type": "fill_2d", "params": { "paint": "#f5b301" } },
+    { "id": 4, "type": "fill_2d", "params": { "paint": "#1a1f2e" } },
+    { "id": 5, "type": "merge_2d" },
+    { "id": 6, "type": "render_2d" },
+    { "id": 7, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 2, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 3, "to_port": "geometry" },
+    { "from_node": 1, "to_node": 4, "to_port": "geometry" },
+    { "from_node": 3, "to_node": 5, "to_port": "drawings" },
+    { "from_node": 4, "to_node": 5, "to_port": "drawings" },
+    { "from_node": 5, "to_node": 6, "to_port": "drawing" },
+    { "from_node": 6, "to_node": 7, "to_port": "source" }
+  ]
+}
+```

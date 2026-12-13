@@ -5,7 +5,7 @@ description: Render compositions on your own GPU with lumen-server.
 
 `lumen-server` is a small HTTP server for rendering Lumen compositions on your own GPU. It lives in [`crates/server`](https://github.com/lumiscia/lumen-oss/tree/main/crates/server) and is a binary only. To build your own render platform, embed the render library it uses, [`lumen_engine::render`](#build-your-own-platform).
 
-The server renders on one machine and keeps recent artifacts in memory. Durable queueing, storage, accounts, and deployment are yours to build. For production workloads, Lumiscia is the supported path. To render a file from the command line instead, use the [Lumen CLI](cli).
+The server renders on one machine and stores recent artifacts as temporary files under `TMPDIR`. Durable queueing, storage, accounts, and deployment are yours to build. For production workloads, Lumiscia is the supported path. To render a file from the command line instead, use the [Lumen CLI](cli).
 
 ## Requirements
 
@@ -76,7 +76,7 @@ Check that it is up:
 
 ```bash
 curl http://127.0.0.1:8080/health
-# {"ok":true,"service":"lumen-server","version":"0.6"}
+# {"ok":true,"service":"lumen-server","version":"0.7"}
 ```
 
 </Step>
@@ -89,7 +89,7 @@ curl http://127.0.0.1:8080/health
 ```json title="render.json"
 {
   "composition": {
-    "lumenSchemaVersion": "0.6",
+    "lumenSchemaVersion": "0.7",
     "timeline": { "fps": 30, "duration_frames": 90 },
     "render_settings": { "width": 1280, "height": 720 },
     "nodes": [
@@ -131,7 +131,7 @@ A request that fails the checks gets an [error response](#errors) and never star
 
 ### Download the artifact
 
-Poll the render until `status` is `succeeded`, `failed` or `cancelled`, then download the artifact:
+Poll the render until `status` is `succeeded`, `failed`, or `cancelled`, then download the artifact:
 
 ```bash
 curl http://127.0.0.1:8080/renders/<id>
@@ -143,23 +143,23 @@ curl -o render.mp4 http://127.0.0.1:8080/renders/<id>/artifact
 
 ## HTTP routes
 
-The routes, bodies and error codes are defined in [`definitions/openapi.json`](https://github.com/lumiscia/lumen-oss/blob/main/definitions/openapi.json), an OpenAPI 3.1 document that `@lumiscia/lumen-types` also ships as `@lumiscia/lumen-types/openapi.json`. The server serves the document's routes and no others. Every object on the wire is camelCase; the composition inside a request keeps its own snake_case format.
+The routes, bodies, and error codes are defined in [`definitions/openapi.json`](https://github.com/lumiscia/lumen-oss/blob/main/definitions/openapi.json), an OpenAPI 3.1 document that `@lumiscia/lumen-types` also ships as `@lumiscia/lumen-types/openapi.json`. The server serves the document's routes and no others. Every object on the wire is camelCase; the composition inside a request keeps its own snake_case format.
 
-| Route                       | Returns                                                                                                                                                                                                                                               |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `GET /health`               | `{ ok, service, version }`, where `version` is the API version the server implements, `"0.6"`. Never requires a token.                                                                                                                                |
-| `POST /renders`             | `202` with `{ cached, render }`. The render waits for a [render slot](#queueing-and-retention).                                                                                                                                                       |
-| `POST /renders/check`       | `200` with `{ ok, diagnostics }`. See [Check a composition](#check-a-composition).                                                                                                                                                                    |
-| `GET /renders/:id`          | `{ render }` with its `status` (`queued`, `processing`, `succeeded`, `failed` or `cancelled`) and `progress` from 0 to 1. A succeeded render has the artifact's relative URL as `url`, its size as `outputBytes` and its render time as `durationMs`. |
-| `POST /renders/:id/cancel`  | The render, after [cancelling](#cancel-a-render) it.                                                                                                                                                                                                  |
-| `GET /renders/:id/progress` | `{ render }`, the same as `GET /renders/:id`.                                                                                                                                                                                                         |
-| `GET /renders/:id/socket`   | A WebSocket that sends `render.queued`, `render.started`, `render.progress`, `render.completed`, `render.failed` and `render.cancelled` events.                                                                                                       |
-| `GET /renders/:id/artifact` | The artifact, with its `Content-Type` and a `Content-Disposition` filename of `<id>.<extension>`, or `409` until the render succeeds.                                                                                                                 |
-| `/media` routes             | Media uploads. See [Upload media](#upload-media).                                                                                                                                                                                                     |
+| Route                       | Returns                                                                                                                                                                                                                                                 |
+| --------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `GET /health`               | `{ ok, service, version }`, where `version` is the API version the server implements, `"0.7"`. Never requires a token.                                                                                                                                  |
+| `POST /renders`             | `202` with `{ cached, render }`. The render waits for a [render slot](#queueing-and-retention).                                                                                                                                                         |
+| `POST /renders/check`       | `200` with `{ ok, diagnostics }`. See [Check a composition](#check-a-composition).                                                                                                                                                                      |
+| `GET /renders/:id`          | `{ render }` with its `status` (`queued`, `processing`, `succeeded`, `failed`, or `cancelled`) and `progress` from 0 to 1. A succeeded render has the artifact's relative URL as `url`, its size as `outputBytes`, and its render time as `durationMs`. |
+| `POST /renders/:id/cancel`  | The render, after [cancelling](#cancel-a-render) it.                                                                                                                                                                                                    |
+| `GET /renders/:id/progress` | `{ render }`, the same as `GET /renders/:id`.                                                                                                                                                                                                           |
+| `GET /renders/:id/socket`   | A WebSocket that sends `render.queued`, `render.started`, `render.progress`, `render.succeeded`, `render.failed`, and `render.cancelled` events.                                                                                                        |
+| `GET /renders/:id/artifact` | Streams the artifact from disk in 256 KiB chunks with `Content-Type`, `Content-Length`, and a `Content-Disposition` filename of `<id>.<extension>`, or `409` until the render succeeds.                                                                 |
+| `/media` routes             | Media uploads. See [Upload media](#upload-media).                                                                                                                                                                                                       |
 
 Every `:id` route returns `404` with `render_not_found` for an unknown render and for one the server has [dropped](#queueing-and-retention).
 
-The socket sends the render's current status when it connects, then each change, and closes after the render succeeds, fails or is cancelled. Its events are flat objects with `type`, `renderId`, `progress`, `url`, and `error` fields.
+The socket sends the render's current status when it connects, then each change, and closes after the render succeeds, fails, or is cancelled. Its events are flat objects with `type`, `renderId`, `progress`, `url`, and `error` fields.
 
 ## Errors
 
@@ -177,6 +177,8 @@ A failed request answers with its HTTP status and `{ "code", "error" }`, where `
 | `422`               | `invalid_media_alias`, `media_manifest_too_large`       | The manifest breaks the [alias rules](#media-from-urls).                                                                                                                                 |
 | `422`               | `invalid_output`, `invalid_quality`, `output_too_large` | The [output settings](#output) can't be rendered on this host.                                                                                                                           |
 | `503`               | `render_queue_full`                                     | Every render slot is busy and the queue is full.                                                                                                                                         |
+| `503`               | `render_cancelled`                                      | `POST /renders` arrived while the server is shutting down (`"server is shutting down"`).                                                                                                 |
+| `502`               | `media_download_failed`                                 | `POST /media/url` could not download the URL.                                                                                                                                            |
 
 `invalid_project_payload` carries a `diagnostics` array of everything wrong with the composition, at most 50. Each has a `severity`, a stable `code`, a JSON pointer `path`, the `node` id when there is one, and a `message`:
 
@@ -196,7 +198,7 @@ A failed request answers with its HTTP status and `{ "code", "error" }`, where `
 }
 ```
 
-A render that fails after it was accepted keeps its error. `GET /renders/:id` and `GET /renders/:id/progress` return it as `render.error`, `{ code, message, retryable }`, with `media` when a media source failed, and the artifact's `409` carries the same. The code is the engine's diagnostic code, such as `media.not_found`, `media.decode`, `render.gpu` or `render.limit`, one of the [render library's codes](#build-your-own-platform), or a media download code such as `media_download_failed`. Messages keep up to 1,024 characters.
+A render that fails after it was accepted keeps its error. `GET /renders/:id` and `GET /renders/:id/progress` return it as `render.error`, `{ code, message, retryable }`, with `media` when a media source failed, and the artifact's `409` carries the same. The code is the engine's diagnostic code, such as `media.not_found`, `media.decode`, `render.gpu`, or `render.limit`, one of the [render library's codes](#build-your-own-platform), or a media download code such as `media_download_failed`. Messages keep up to 1,024 characters.
 
 ## Check a composition
 
@@ -210,7 +212,7 @@ A render that fails after it was accepted keeps its error. `GET /renders/:id` an
       "severity": "error",
       "code": "document.schema_version",
       "path": "/lumenSchemaVersion",
-      "message": "this composition declares schema version 0.1.0; this engine reads 0.6, so it was written for a different Lumen version"
+      "message": "this composition declares schema version 0.1.0; this engine reads 0.7, so it was written for a different Lumen version"
     }
   ]
 }
@@ -222,8 +224,8 @@ A render that fails after it was accepted keeps its error. `GET /renders/:id` an
 
 `POST /renders/:id/cancel` cancels a queued or running render.
 
-- A queued render ends as `cancelled` before the response, gives its place in the queue back and never starts. It answers `200`.
-- A running render answers `202` with its current status and stops at its next frame, then closes its encoder, deletes its temporary output, releases its media and frees its slot. Poll it or watch its socket for `cancelled`.
+- A queued render ends as `cancelled` before the response, gives its place in the queue back, and never starts. It answers `200`.
+- A running render answers `202` with its current status and stops at its next frame, then closes its encoder, deletes its temporary output, releases its media, and frees its slot. Poll it or watch its socket for `cancelled`.
 - A render that has already ended answers `200` unchanged, so repeating the request is harmless. A render whose output is complete when the request arrives may still end as `succeeded`.
 
 A cancelled render has `status` `cancelled` and the error `{ "code": "render_cancelled", "message": "the render was cancelled", "retryable": false }`. Its artifact answers `409` with `render_cancelled`, and the socket sends `render.cancelled` and closes.
@@ -232,13 +234,13 @@ A cancelled render has `status` `cancelled` and the error `{ "code": "render_can
 
 `--max-concurrent-renders` sets how many renders run at once. The default is 1. Other renders stay `queued` until a slot frees, in submission order. Raise it only if your GPU has the memory for parallel renders.
 
-`--max-queued-renders` sets how many renders may wait for a slot. The default is 32. A `POST /renders` past that is refused at once with `503` and `render_queue_full`, before its composition is checked. There is no `Retry-After`. `0` queues nothing, so a render is refused unless a slot is free.
+`--max-queued-renders` sets how many renders may wait for a slot. The default is 32. A `POST /renders` past that is refused at once with `503` and `render_queue_full`, before its composition is checked. There is no `Retry-After`. `0` queues nothing, so a render is refused unless a slot is free. During shutdown, `POST /renders` returns `503` with `render_cancelled`.
 
-`--retained-renders` sets how many finished renders the server keeps. The default is 16, and failed and cancelled renders count. Past that, the server drops the oldest finished render and its artifact, and every route for it returns `404`. Queued and running renders are never dropped. Each retained artifact stays in memory, so download it before later renders push it out. A restart loses every render.
+`--retained-renders` sets how many finished renders the server keeps. The default is 16, and failed and cancelled renders count. Finished artifacts are written to disk inside `<TMPDIR>/lumen-server-renders-<random>` rather than held in RAM, and streamed from `GET /renders/:id/artifact` in 256 KiB chunks. Past `--retained-renders`, the server drops the oldest finished render and deletes its artifact file, so every route for it returns `404`. Queued and running renders are never dropped. A clean exit (`SIGTERM` or Ctrl-C) removes the temporary render directory; an abrupt `kill -9` leaves the directory behind on disk. A restart loses every render record.
 
 ## Output
 
-Without output settings, the artifact is an MP4 of the whole timeline. `output` picks another format or part of the timeline, and `quality`, `codec`, `bitDepth` and `alpha` set how a video is encoded. A composition holds none of them:
+Without output settings, the artifact is an MP4 of the whole timeline. `output` picks another format or part of the timeline, and `quality`, `codec`, `bitDepth`, and `alpha` set how a video is encoded. A composition holds none of them:
 
 ```json
 { "composition": { "...": "..." }, "output": { "format": "png", "frames": { "start": 45 } } }
@@ -248,23 +250,23 @@ Without output settings, the artifact is an MP4 of the whole timeline. `output` 
 { "composition": { "...": "..." }, "quality": "high", "codec": "hevc", "bitDepth": 10 }
 ```
 
-| `format`                        | `Content-Type`    | Artifact                                                                                         |
-| ------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------ |
-| `mp4` (the default)             | `video/mp4`       | H.264, HEVC or AV1 video of the frames, starting at time 0, with AAC audio cut to the same span. |
-| `mov`                           | `video/quicktime` | The same video in ProRes 4444, with AAC audio.                                                   |
-| `webm`                          | `video/webm`      | The same video in VP9, with Opus audio.                                                          |
-| `png`                           | `image/png`       | The frame at `frames.start` (0 by default), with transparency.                                   |
-| `jpeg`                          | `image/jpeg`      | The same frame, opaque, with transparent pixels over black.                                      |
-| `png_sequence`, `jpeg_sequence` | `application/zip` | A ZIP with a `frame_0000.png` or `.jpg` per frame, numbered with the timeline's frames.          |
+| `format`                        | `Content-Type`    | Artifact                                                                                          |
+| ------------------------------- | ----------------- | ------------------------------------------------------------------------------------------------- |
+| `mp4` (the default)             | `video/mp4`       | H.264, HEVC, or AV1 video of the frames, starting at time 0, with AAC audio cut to the same span. |
+| `mov`                           | `video/quicktime` | The same video in ProRes 4444, with AAC audio.                                                    |
+| `webm`                          | `video/webm`      | The same video in VP9, with Opus audio.                                                           |
+| `png`                           | `image/png`       | The frame at `frames.start` (0 by default), with transparency.                                    |
+| `jpeg`                          | `image/jpeg`      | The same frame, opaque, with transparent pixels over black.                                       |
+| `png_sequence`, `jpeg_sequence` | `application/zip` | A ZIP with a `frame_0000.png` or `.jpg` per frame, numbered with the timeline's frames.           |
 
 - `frames` is `{ start, end }` of the timeline, with `end` not included and either side optional. An empty range, or one past the timeline, is `422` with `invalid_output`.
 - `jpegQuality` is 1 to 100 for the JPEG formats, and defaults to 90.
-- `quality` names a preset: `draft`, `standard` (the default), `high` and `lossless` exist on every host, and the [quality config](#configuration) can add others. A preset the host doesn't define is `422` with `invalid_quality`.
-- `codec` is `h264` (the default), `hevc` or `av1` in an `mp4`, `prores` in a `mov`, or `vp9` in a `webm`. A `mov` or `webm` without a codec gets its format's.
+- `quality` names a preset: `draft`, `standard` (the default), `high`, and `lossless` exist on every host, and the [quality config](#configuration) can add others. A preset the host doesn't define is `422` with `invalid_quality`.
+- `codec` is `h264` (the default), `hevc`, or `av1` in an `mp4`, `prores` in a `mov`, or `vp9` in a `webm`. A `mov` or `webm` without a codec gets its format's.
 - `bitDepth` is `8` (the default) or `10`, for `hevc` and `av1`. H.264 is always 8-bit, and 10 bits with it is `422` with `invalid_quality`. ProRes is always 10-bit.
-- `alpha: true` keeps the frame's transparency as an alpha channel, with straight colour, in a `mov` or `webm`. Alpha in an `mp4` is `422` with `invalid_output`, never an opaque video. Hardware encoders write no alpha, so alpha video uses the software encoder.
-- `quality`, `codec`, `bitDepth` and `alpha` apply to videos only, and with another format they are `422` with `invalid_output`. Without them, the quality config's defaults apply, then `standard`, `h264`, 8 bits and opaque.
-- A sequence has at most `--max-sequence-frames` frames (3600 by default), or the request is `422` with `output_too_large`. One whose images add up to more than `--max-sequence-bytes` (512 MiB by default) fails with `output_too_large`.
+- `alpha: true` keeps the frame's transparency as an alpha channel, with straight color, in a `mov` or `webm`. Alpha in an `mp4` is `422` with `invalid_output`, never an opaque video. Hardware encoders write no alpha, so alpha video uses the software encoder.
+- `quality`, `codec`, `bitDepth`, and `alpha` apply to videos only, and with another format they are `422` with `invalid_output`. Without them, the quality config's defaults apply, then `standard`, `h264`, 8 bits, and opaque.
+- A sequence has at most `--max-sequence-frames` frames (3600 by default), or the request is `422` with `output_too_large`. One whose images add up to more than `--max-sequence-bytes` (512 MiB by default, bounding disk usage) fails with `output_too_large`.
 
 ## Media
 
@@ -277,7 +279,7 @@ In `lumen-server`, manifest values are direct `http` or `https` URLs, which the 
 ```json title="render.json"
 {
   "composition": {
-    "lumenSchemaVersion": "0.6",
+    "lumenSchemaVersion": "0.7",
     "timeline": { "fps": 30, "duration_frames": 90 },
     "render_settings": { "width": 1280, "height": 720 },
     "nodes": [
@@ -334,9 +336,9 @@ Upload a file once, then name it in any number of compositions as `asset:<id>`: 
 
 A part sent again replaces the earlier one, at full size, and its `etag` is a hash of its bytes, so the same bytes keep the same etag. One request at a time sends a part number; another answers `409` with `upload_part_in_progress`. The SDK retries both.
 
-Each file is checked once its bytes are complete, by opening it with the decoders renders use. A file that opens becomes `validated` with its `kind` (`image`, `video`, `audio`, `font`, `model` or `environment`) and `metadata`. One that doesn't becomes `rejected` with a `rejectionReason`. The file name and declared content type play no part. A `.cube` LUT can't be uploaded, so pass it in the manifest.
+Each file is checked once its bytes are complete, by opening it with the decoders renders use. A file that opens becomes `validated` with its `kind` (`image`, `video`, `audio`, `font`, `model`, or `environment`) and `metadata`. One that doesn't becomes `rejected` with a `rejectionReason`. The file name and declared content type play no part. A `.cube` LUT can't be uploaded, so pass it in the manifest.
 
-Only `validated` media resolves. An id that is unknown, expired, deleted, `pending` or `rejected` is `media.not_found`, and media of another kind than the field reads is `media.wrong_kind`. Both make `POST /renders` answer `422`.
+Only `validated` media resolves. An id that is unknown, expired, deleted, `pending`, or `rejected` is `media.not_found`, and media of another kind than the field reads is `media.wrong_kind`. Both make `POST /renders` answer `422`.
 
 `POST /media/url` downloads the file once, through the same address checks and `--allow-media-host` list as manifest downloads. Files are at most `--media-max-bytes` (2 GiB by default), and at most `--media-max-pending` uploads (100 by default) wait for their content at once. Past that, `POST /media` answers `503` with `media_upload_limit`.
 
@@ -372,7 +374,7 @@ Text in a family none of them has renders in the bundled Roboto, the render stil
 ```json title="render.json"
 {
   "composition": {
-    "lumenSchemaVersion": "0.6",
+    "lumenSchemaVersion": "0.7",
     "timeline": { "fps": 30, "duration_frames": 90 },
     "render_settings": { "width": 1280, "height": 720 },
     "nodes": [
@@ -393,7 +395,7 @@ Text in a family none of them has renders in the bundled Roboto, the render stil
 
 ## Use the SDK
 
-Point `baseUrl` at the server and pass the token as `apiKey`. `uploadMedia`, `createUrlMedia`, `getMedia`, `deleteMedia`, `check` and `cancelRender` work against `lumen-server`, `webhookUrl` returns `400`, and `idempotencyKey` is ignored.
+Point `baseUrl` at the server and pass the token as `apiKey`. `uploadMedia`, `createUrlMedia`, `getMedia`, `deleteMedia`, `check`, and `cancelRender` work against `lumen-server`, `webhookUrl` returns `400`, and `idempotencyKey` is ignored.
 
 ```ts
 import { readFile, writeFile } from "node:fs/promises";
@@ -423,15 +425,15 @@ Each flag also reads from an environment variable.
 | `--token`                  | `LUMEN_SERVER_TOKEN`                  | none                        | Requires `Authorization: Bearer <token>` on every route except `/health`, including the WebSocket.                                |
 | `--max-concurrent-renders` | `LUMEN_SERVER_MAX_CONCURRENT_RENDERS` | `1`                         | Renders that run at once.                                                                                                         |
 | `--max-queued-renders`     | `LUMEN_SERVER_MAX_QUEUED_RENDERS`     | `32`                        | Renders that may wait for a slot. More are refused with `503`.                                                                    |
-| `--retained-renders`       | `LUMEN_SERVER_RETAINED_RENDERS`       | `16`                        | Finished renders kept in memory.                                                                                                  |
+| `--retained-renders`       | `LUMEN_SERVER_RETAINED_RENDERS`       | `16`                        | Finished renders kept on disk under `TMPDIR`.                                                                                     |
 | `--allow-media-host`       | `LUMEN_SERVER_ALLOW_MEDIA_HOSTS`      | none                        | Host exempt from the public address check. Repeat the flag, or separate hosts with commas in the variable.                        |
 | `--progress-min-delta`     | `LUMEN_SERVER_PROGRESS_MIN_DELTA`     | `0.02`                      | Minimum progress increase, from `0` to `1`, before another progress event. State changes are always sent. `0` sends every update. |
-| `--max-text-glyphs`        | `LUMEN_SERVER_MAX_TEXT_GLYPHS`        | `16384`                     | Most glyph, stroke and decoration instances one text node may draw, from 1 to 1048576. Text over it fails its render.             |
+| `--max-text-glyphs`        | `LUMEN_SERVER_MAX_TEXT_GLYPHS`        | `16384`                     | Most glyph, stroke, and decoration instances one text node may draw, from 1 to 1048576. Text over it fails its render.            |
 | `--max-sequence-frames`    | `LUMEN_SERVER_MAX_SEQUENCE_FRAMES`    | `3600`                      | Most frames an image sequence may have, from 1 to 65535.                                                                          |
-| `--max-sequence-bytes`     | `LUMEN_SERVER_MAX_SEQUENCE_BYTES`     | `536870912`                 | Most bytes a sequence's images may add up to, up to 3 GiB.                                                                        |
+| `--max-sequence-bytes`     | `LUMEN_SERVER_MAX_SEQUENCE_BYTES`     | `536870912`                 | Most disk bytes a sequence's images may add up to, up to 3 GiB.                                                                   |
 | `--quality-config`         | `LUMEN_QUALITY_CONFIG`                | none                        | JSON file of quality presets and encoder orders, checked at startup.                                                              |
 | `--media-dir`              | `LUMEN_SERVER_MEDIA_DIR`              | `<temp>/lumen-server-media` | Directory uploaded media is kept in, created if missing.                                                                          |
-| `--media-ttl`              | `LUMEN_SERVER_MEDIA_TTL`              | `24h`                       | How long uploaded media is kept: seconds, or a number with `s`, `m`, `h` or `d`.                                                  |
+| `--media-ttl`              | `LUMEN_SERVER_MEDIA_TTL`              | `24h`                       | How long uploaded media is kept: seconds, or a number with `s`, `m`, `h`, or `d`.                                                 |
 | `--media-max-bytes`        | `LUMEN_SERVER_MEDIA_MAX_BYTES`        | `2147483648`                | Largest uploaded or imported file.                                                                                                |
 | `--media-max-pending`      | `LUMEN_SERVER_MEDIA_MAX_PENDING`      | `100`                       | Most uploads waiting for their content at once.                                                                                   |
 | `--font-dir`               | `LUMEN_FONT_DIR`                      | none                        | Font directory, searched before the installed fonts. Must exist.                                                                  |
@@ -482,7 +484,7 @@ GALLIUM_OVERRIDE_CPU_CAPS=avx \
 cargo run -p lumen-server --features vulkan
 ```
 
-`GALLIUM_OVERRIDE_CPU_CAPS=avx` keeps lavapipe to AVX2. On Intel CPUs with AVX-512 older than Sapphire Rapids, Mesa 25.2 and 26.0 with LLVM 21 draw some path fills wrongly and can hang on them; CI sets it too.
+`GALLIUM_OVERRIDE_CPU_CAPS=avx` works around a lavapipe bug on some Intel CPUs. See [Linux](platform-support#linux).
 
 The server logs the selected adapter, backend, and driver when each render starts.
 
@@ -506,7 +508,7 @@ The server logs the selected adapter, backend, and driver when each render start
 The HTTP server does not provide:
 
 - durable queueing (a restart loses queued and running renders),
-- durable artifact storage (finished renders stay in memory, up to `--retained-renders`, until the process exits),
+- durable artifact storage (finished renders live in `<TMPDIR>/lumen-server-renders-*` up to `--retained-renders`, are deleted on eviction or clean exit, and are left behind on `kill -9`),
 - webhooks (`webhookUrl` returns `400`),
 - accounts, API keys, or billing.
 
@@ -514,16 +516,19 @@ Use it for local development and single-process testing. For more than that, you
 
 ## Build your own platform
 
-The render library is `lumen_engine::render`, behind the `render` feature of the `lumen-engine` crate. It renders a composition on the current machine, and `lumen-server` and the [Lumen CLI](cli) render with it. The `render` feature turns on `ffmpeg`, `image` and `3d`; the GPU features (`vulkan`, `metal`, `cuda`) and the compressed 3D formats (`3d-draco`, `3d-ktx2`, `3d-meshopt`, `3d-webp`) are opt-in.
+The render library is `lumen_engine::render`, behind the `render` feature of the `lumen-engine` crate. It renders a composition on the current machine, and `lumen-server` and the [Lumen CLI](cli) render with it. The `render` feature enables `ffmpeg`, `image`, and `3d` (all 13 3D node kinds are gated behind the `3d` feature, so omitting `3d` produces a 2D-only build). The GPU features (`vulkan`, `metal`, `cuda`) and compressed 3D formats (`3d-draco`, `3d-ktx2`, `3d-meshopt`, `3d-webp`) are opt-in.
 
 ```toml title="Cargo.toml"
-lumen-engine = { version = "0.6", features = ["render", "vulkan"] }
+lumen-engine = { version = "0.7", features = ["render", "vulkan"] }
 ```
 
-The library reads no environment variables: a `RenderConfig` holds what renders take from the host (`font_dir`, `hardware_decode`, `gpu` and `temp_dir`), and `lumen` and `lumen-server` build it from their flags and environment. `render_project` renders a composition with `RenderOptions`, which carry the config, the `media_root` sources resolve under, the `output` to write, and a `CancelToken`, and returns a `RenderedOutput` with the file's `bytes` and `format`.
+The library reads no environment variables: a `RenderConfig` holds what renders take from the host (`font_dir`, `hardware_decode`, `gpu`, `temp_dir`, and `render_scale`, which defaults to `1.0`), and `lumen` and `lumen-server` build it from their flags and environment.
+
+Use `render_project_to_path` to stream output directly to disk without buffering the entire artifact in memory. It writes beside the destination path, renames the file on success and returns the `OutputFormat`. A failed or cancelled render leaves any previous file untouched. Use `render_project` when you want a `RenderedOutput` in memory.
 
 ```rust
-use lumen_engine::render::{ErrorCode, RenderConfig, RenderOptions, render_project};
+use std::path::Path;
+use lumen_engine::render::{ErrorCode, RenderConfig, RenderOptions, render_project_to_path};
 
 let options = RenderOptions {
     config: RenderConfig {
@@ -534,28 +539,31 @@ let options = RenderOptions {
     media_root: Some(job_dir),
     ..RenderOptions::default()
 };
-match render_project(&composition, &options, &mut |_| {}) {
-    Ok(output) => store(output.bytes, output.format.content_type()),
+let out_path = Path::new("/srv/artifacts/render.mp4");
+match render_project_to_path(&composition, &options, out_path, &mut |_| {}) {
+    Ok(format) => record_artifact(out_path, format.content_type()),
     Err(error) if error.code() == ErrorCode::Engine("media.not_found") => missing_media(error),
     Err(error) if error.retryable() => retry_later(),
     Err(error) => fail(error.code().as_str(), error),
 }
 ```
 
+For lower-level control, the engine README documents `VideoRender`, `ImageRender`, and the `FileResolver` trait that custom media hosts implement.
+
 A failed render is a `render::Error`. Its `code()` is an `ErrorCode`, and `as_str()` gives the string `lumen-server` returns. A failure in the engine has the engine's diagnostic code, such as `media.not_found` or `render.gpu`. The other codes are the render library's:
 
-| Code                      | Meaning                                                                                                |
-| ------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `invalid_project_payload` | The payload is not a composition.                                                                      |
-| `invalid_quality`         | The quality preset, codec, bit depth or alpha resolves to no encoder.                                  |
-| `invalid_output`          | The output can't be rendered, such as an empty range or a format that can't hold the codec or alpha.   |
-| `output_too_large`        | An image sequence has more frames, or adds up to more bytes, than its limits allow.                    |
-| `invalid_render_profile`  | An encoder that doesn't exist, or a frame rate the encoder can't take.                                 |
-| `invalid_config`          | The config names a media root or font directory that isn't there.                                      |
-| `render_failed`           | The GPU work around the engine failed, such as reading a frame back. Retryable.                        |
-| `encode_failed`           | The encoder failed to open, encode or finish. Retryable when it ran out of memory or encoder sessions. |
-| `output_io`               | The output file couldn't be created, written or read back.                                             |
-| `render_cancelled`        | The render's `CancelToken` was cancelled. Not retryable.                                               |
+| Code                      | Meaning                                                                                                 |
+| ------------------------- | ------------------------------------------------------------------------------------------------------- |
+| `invalid_project_payload` | The payload is not a composition.                                                                       |
+| `invalid_quality`         | The quality preset, codec, bit depth, or alpha resolves to no encoder.                                  |
+| `invalid_output`          | The output can't be rendered, such as an empty range or a format that can't hold the codec or alpha.    |
+| `output_too_large`        | An image sequence has more frames, or adds up to more bytes, than its limits allow.                     |
+| `invalid_render_profile`  | An encoder that doesn't exist, or a frame rate the encoder can't take.                                  |
+| `invalid_config`          | The config names a media root or font directory that isn't there.                                       |
+| `render_failed`           | The GPU work around the engine failed, such as reading a frame back. Retryable.                         |
+| `encode_failed`           | The encoder failed to open, encode, or finish. Retryable when it ran out of memory or encoder sessions. |
+| `output_io`               | The output file couldn't be created, written, or read back.                                             |
+| `render_cancelled`        | The render's `CancelToken` was cancelled. Not retryable.                                                |
 
 To stop a render, pass a `CancelToken` in `RenderOptions::cancel` and call `cancel()` on a clone of it. The render stops within a frame, removes its temporary output, and ends with `render_cancelled`.
 

@@ -1,0 +1,29 @@
+---
+title: Chroma Key
+description: Removes a solid green or blue screen from a raster.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`chroma_key` removes a solid screen color (`key_color`) from `source` in the composition's `blend_space`. `key_color` accepts a solid color or color expression only; passing a gradient fails [`check`](../../open-source/cli#lumen-check).
+
+Keying compares hue, not brightness, so shadows and highlights on an unevenly lit screen key the same. Pixels within `tolerance` are removed, pixels past `tolerance + softness` stay opaque, and pixels in between fade smoothly. Near-black pixels have no reliable hue and are kept.
+
+`spill` pulls the key color's dominant channel down to the larger of the other two channels on kept pixels. This removes green or blue spill from edges and reflections. Output alpha is the source's alpha multiplied by the matte. Set `matte_only` to `true` to output white over transparent with that alpha, ready for a [`merge`](../compositing/merge) mask or [`channels`](channels).
+
+<NodeReference type="chroma_key" />
+
+## Example
+
+```json
+{
+  "id": 1,
+  "type": "chroma_key",
+  "params": {
+    "key_color": [0, 177, 64, 255],
+    "tolerance": 0.1,
+    "softness": 0.1,
+    "spill": 0.6
+  }
+}
+```

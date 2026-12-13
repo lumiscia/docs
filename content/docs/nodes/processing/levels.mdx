@@ -7,6 +7,8 @@ import { NodeReference } from "@/src/components/mdx/node-reference";
 
 `levels` maps the input range between `black_point` and `white_point` to the range between `output_black` and `output_white`, with `gamma` for the midtones. Use it to fix washed-out or crushed footage. It works on the sRGB-encoded color.
 
+At its default params, `levels` passes the source through unchanged, so light brighter than white is kept. At any other setting, it clamps color to 0 to 1 (SDR).
+
 <NodeReference type="levels" />
 
 ## Example

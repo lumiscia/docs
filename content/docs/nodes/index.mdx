@@ -3,27 +3,37 @@ title: Nodes
 description: Reference for every node type in a composition.
 ---
 
-Nodes are the operations in a composition graph. Each node object has a numeric `id`, a `type`, and an optional `params` object. Every node has one output, `output`, and a connection links it to an input port of another node.
+Nodes are the operations in a composition graph. Each node object has a numeric `id`, a `type`, and an optional `params` object. Every node has an `output` port, and some nodes (such as `render_3d`) also expose named output ports selected with `from_port` on a connection.
 
-Every port carries one of two kinds of data. A `raster` is an image, which 2D nodes produce and take. A `scene` is 3D objects, lights and cameras, which the [scene](scene) nodes produce and take, and `render_3d` draws a scene into a raster. A connection between ports of different kinds fails with `connection.wrong_kind`.
+Every port carries one of five kinds of data:
+
+- `raster`: a 2D image produced and consumed by source, processing, compositing, render, and output nodes.
+- `geometry`: an unpainted 2D vector outline produced by `path_2d`, `shape_2d`, `text_2d`, and `offset_2d`, and consumed by `fill_2d`, `stroke_2d`, `merge_2d` (as `clip`), `extrude_3d`, and `lathe_3d`.
+- `drawing`: a styled 2D vector graphic built by `fill_2d`, `stroke_2d`, `shadow_2d`, `merge_2d`, `instance_2d`, and `switch_2d`, and rasterized into a `raster` by `render_2d`.
+- `scene`: 3D objects, lights, and cameras produced and combined by [scene](scene) nodes (and by `clip` playing a scene template), and drawn into rasters by `render_3d`.
+- `material`: a 3D surface definition produced by `material_3d` and wired into 3D objects.
+
+A connection between ports of different kinds fails with `connection.wrong_kind`. Naming an output port a node does not expose fails with `connection.invalid_from_port`.
 
 ```json
 { "id": 1, "type": "blur", "params": { "radius": 8 } }
 ```
 
-Every param is optional and falls back to the default listed on its node's page. A param the node doesn't have is an error. Params marked `expression` also accept an [expression](../expressions), a string starting with `=` that is evaluated on every frame. Params marked `expression fields`, `expression values` or `expression items` take expressions inside their object fields, map values or array items, but not as a whole. Params marked `literal only` take a fixed value.
+Every param is optional and falls back to the default listed on its node's page. A param the node does not have is an error. Params marked `expression` also accept an [expression](../expressions), a string starting with `=` that is evaluated on every frame. Params marked `expression fields`, `expression values`, or `expression items` take expressions inside their object fields, map values, or array items, but not as a whole. Params marked `literal only` take a fixed value.
 
 ## Rules
 
-- A composition has exactly one `media_output`.
+- A composition has exactly one `media_output`. In the root composition, its `source` must be a `raster`. In a template under `compositions`, `media_output` may read a `scene` instead so `clip` nodes playing that template output a `scene`.
 - Required input ports must be connected.
-- An input port accepts one connection. Variadic ports, such as `layers` and `objects`, take several, in connection order.
+- An input port accepts one connection. Variadic ports, such as `layers`, `drawings`, and `objects`, take several in connection order.
 
 ## Categories
 
-- [Source](source): nodes that create rasters from media, paint and text.
-- [Processing](processing): nodes that adjust, move and retime a raster.
-- [Compositing](compositing): nodes that combine several rasters into one.
-- [Vector](vector): nodes that draw shapes and paths.
-- [Scene](scene): nodes that build 3D scenes and draw them into a raster.
+Nodes fall into six categories:
+
+- [Source](source): nodes that create rasters from media, paint, noise, and text.
+- [Vector](vector): nodes that build 2D geometry, style it into drawings, and rasterize drawings in one pass.
+- [Processing](processing): nodes that adjust, blur, stylize, deform, key, move, and retime a raster.
+- [Compositing](compositing): nodes that combine rasters, switch between branches, and play templates on the timeline.
+- [Scene](scene): nodes that build 3D scenes, materials, and particles, and draw them into rasters.
 - [Output](output): the node that marks the rendered result.

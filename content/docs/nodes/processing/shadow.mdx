@@ -5,7 +5,9 @@ description: Composites a blurred alpha shadow behind a raster.
 
 import { NodeReference } from "@/src/components/mdx/node-reference";
 
-`shadow` draws a blurred, offset copy of the source's alpha behind the source. Use it for drop shadows under text and shapes.
+`shadow` draws a blurred, offset copy of the source's alpha behind the source. Use it for drop shadows under text and raster layers.
+
+`color` takes a solid color or color expression only; passing a gradient fails [`check`](../../open-source/cli#lumen-check). The shadow blur and compositing run in the composition's `blend_space`.
 
 <NodeReference type="shadow" />
 

@@ -3,11 +3,15 @@
   "defaultOpen": false,
   "pages": [
     "camera-3d",
+    "extrude-3d",
     "image-plane-3d",
     "instance-3d",
+    "lathe-3d",
     "light-3d",
+    "material-3d",
     "merge-3d",
     "model-3d",
+    "particles-3d",
     "render-3d",
     "shape-3d",
     "text-3d"

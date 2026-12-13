@@ -1,0 +1,58 @@
+---
+title: Fill 2D
+description: Fills a 2D geometry outline with a solid color or gradient.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`fill_2d` fills its `geometry` input with `paint` and outputs a `drawing` of one drawable. `paint` accepts a solid color or a gradient (whose numeric and color fields accept expressions). A gradient's points and radii are fractions of the geometry's bounding box by default, or pixels with `units: "user_space"`.
+
+The fill rule depends on the geometry source: [`path_2d`](path-2d) uses the even-odd rule (and closes open contours), while [`text_2d`](text-2d) uses the nonzero rule.
+
+`feather` softens the fill's edge over that width in untransformed pixels, centered on the edge, without a separate blur pass. `edge_antialias` controls distance-based antialiasing along the edge; turn it off for hard pixel coverage.
+
+<NodeReference type="fill_2d" />
+
+## Example
+
+A soft-edged gradient ellipse:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "shape_2d",
+      "params": {
+        "geometry_kind": "ellipse",
+        "width": 280,
+        "height": 280,
+        "position": [500, 220]
+      }
+    },
+    {
+      "id": 2,
+      "type": "fill_2d",
+      "params": {
+        "paint": {
+          "type": "linear_gradient",
+          "stops": [
+            [0, "#ffd60a"],
+            [1, "#ee5b24"]
+          ],
+          "start": [0, 0],
+          "end": [1, 1]
+        },
+        "feather": 12
+      }
+    },
+    { "id": 3, "type": "render_2d" },
+    { "id": 4, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 2, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 3, "to_port": "drawing" },
+    { "from_node": 3, "to_node": 4, "to_port": "source" }
+  ]
+}
+```

@@ -5,7 +5,7 @@ description: The open-source engine behind Lumiscia, what it includes, and how h
 
 Lumen is the rendering engine behind Lumiscia. It lives in the public [lumiscia/lumen-oss](https://github.com/lumiscia/lumen-oss) repository under the Apache 2.0 license. Lumiscia is the hosted platform around it, with the API at `https://api.lumiscia.com/v1`, the dashboard at [lumiscia.com](https://lumiscia.com), media storage, billing, and the GPU render workers.
 
-Lumen is in heavy beta. Expect breaking changes in crate APIs, schema shapes, node behavior, and package structure.
+Lumen is in beta. Expect breaking changes in crate APIs, schema shapes, node behavior, and package structure.
 
 <Cards>
   <Card
@@ -16,7 +16,7 @@ Lumen is in heavy beta. Expect breaking changes in crate APIs, schema shapes, no
   <Card
     title="Lumen CLI"
     href="/open-source/cli"
-    description="Check and render compositions on your own GPU from the command line."
+    description="Check, preview, and render compositions on your own GPU from the command line."
   />
   <Card
     title="Self-hosting"
@@ -36,19 +36,19 @@ Lumen is in heavy beta. Expect breaking changes in crate APIs, schema shapes, no
 2. The API validates the composition and the media it references, then queues the render. Each workspace has its own scheduler, which enforces your plan's concurrency limit and [queue priority](../pricing).
 3. A GPU render worker picks up the render and runs it with Lumen's render library, the same one `lumen-server` uses when you [run it yourself](self-hosting).
 4. The worker uploads the artifact to Lumiscia's storage and reports the result and the measured render time.
-5. The API marks the render `succeeded` or `failed`, bills the render time, sends render events to subscribers, and delivers your webhook.
+5. The API marks the render `succeeded`, `failed`, or `cancelled`. Succeeded renders bill the render time; `succeeded` and `failed` renders deliver your webhook, and status updates stream to WebSocket subscribers.
 
-Browser previews skip this pipeline. `@lumiscia/lumen-react` and `@lumiscia/lumen-svelte` run Lumen compiled to WebAssembly on the viewer's device, so previews are free and need no API key. Preview output can differ from cloud renders in edge cases while the bindings evolve.
+Browser previews skip this pipeline. `@lumiscia/lumen-react`, `@lumiscia/lumen-svelte`, and `@lumiscia/lumen-preview` run Lumen compiled to WebAssembly on the viewer's device, so previews are free and need no API key. Preview output can differ from cloud renders in edge cases while the browser runtime evolves.
 
 ## What is open source
 
-| Open source in `lumen-oss`                                                  | Hosted only                                    |
-| --------------------------------------------------------------------------- | ---------------------------------------------- |
-| Rendering engine, GPU, FFmpeg, and text crates                              | The Lumiscia API and render scheduling         |
-| The render library (`lumen_engine::render`) and the `lumen-server` binary   | The GPU worker that wraps the render library   |
-| Composition schema and node definitions                                     | Hosted media storage and validation            |
-| TypeScript packages: SDK, composition builder, types, preview, and bindings | Dashboard, editor, accounts, API keys, billing |
-| The `lumen` CLI                                                             |                                                |
+| Open source in `lumen-oss`                                                                        | Hosted only                                    |
+| ------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| Rendering engine, GPU, FFmpeg, text, and 3D crates                                                | The Lumiscia API and render scheduling         |
+| The render library (`lumen_engine::render`) and the `lumen-server` binary                         | The GPU worker that wraps the render library   |
+| Composition schema and node definitions                                                           | Hosted media storage and validation            |
+| TypeScript packages: SDK, composition builder, types, preview (with WASM bindings), React, Svelte | Dashboard, editor, accounts, API keys, billing |
+| The `lumen` CLI (`@lumiscia/lumen-cli`)                                                           |                                                |
 
 `@lumiscia/lumen-sdk` is open source too. It mainly calls the hosted API, and it also works against a local `lumen-server`.
 

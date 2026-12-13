@@ -1,0 +1,69 @@
+---
+title: Lathe 3D
+description: Revolves a 2D geometry profile around the Y axis into a 3D solid.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`lathe_3d` spins a 2D `geometry` profile, wired from [`path_2d`](../vector/path-2d), [`shape_2d`](../vector/shape-2d) or [`text_2d`](../vector/text-2d), around the world Y axis into a solid of revolution. An [`offset_2d`](../vector/offset-2d) in the geometry is not supported yet and fails the render.
+
+## Profile coordinates
+
+The geometry's pixel coordinates, after its own `position`, `scale`, `rotation` and `anchor`, convert to world units at `units_per_pixel` (0.01 by default, so 100 pixels spans 1 world unit). Each point's X is its radius from the Y axis, and its flipped Y is its height, since 2D Y points down and 3D Y points up. Pixel `(0, 0)` sits on the axis at height 0 and acts as the pivot for `position`, `rotation` and `scale`. Points with negative X are clamped onto the axis, and `units_per_pixel` 0 draws nothing.
+
+## Revolution and contours
+
+`segments` sets the steps around a full turn, from 3 to 512 (48 by default). `sweep` sets how many degrees the profile turns around the axis, from 0 to 360, starting on +X and turning toward -Z. A `sweep` under 360 leaves an open wedge with no end caps and scales the segment count proportionally; 0 draws nothing.
+
+Shading is smooth around the axis and along the profile, with hard creases kept at corners sharper than 30°. A closed contour builds a closed ring solid whose faces point outward regardless of winding, and any edge along the axis draws nothing. An open contour builds a surface whose front faces the right-hand side of its draw direction; set `double_sided: true` on its [`material_3d`](material-3d) to see both sides. Contours revolve separately, so one contour inside another becomes a separate solid rather than a hole.
+
+## Material and limits
+
+Unwired, the mesh is lit, single-sided and white. Wire a [`material_3d`](material-3d) into `material` to style it; a material with a `texture` fails the render unless you also wire a `projector` into that `material_3d`. Set `matte` to assign the solid's visible coverage to a named matte in [`render_3d`](render-3d).
+
+A solid accepts at most 256 contours and 16,384 profile points. Exceeding either limit is a render error. Animating placement or material costs no more than for a [`shape_3d`](shape-3d).
+
+<NodeReference type="lathe_3d" />
+
+## Example
+
+A turned ceramic vessel revolved from an open `path_2d` profile:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "path_2d",
+      "params": {
+        "data": "M 0 100 L 55 100 C 80 60 90 10 50 -40 C 35 -60 40 -85 55 -100"
+      }
+    },
+    {
+      "id": 2,
+      "type": "material_3d",
+      "params": {
+        "color": "#d96b43",
+        "roughness": 0.35,
+        "double_sided": true
+      }
+    },
+    {
+      "id": 3,
+      "type": "lathe_3d",
+      "params": {
+        "segments": 64,
+        "rotation": [12, 0, 0]
+      }
+    },
+    { "id": 4, "type": "render_3d" },
+    { "id": 5, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 3, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 3, "to_port": "material" },
+    { "from_node": 3, "to_node": 4, "to_port": "scene" },
+    { "from_node": 4, "to_node": 5, "to_port": "source" }
+  ]
+}
+```

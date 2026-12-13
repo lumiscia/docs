@@ -1,0 +1,47 @@
+---
+title: Render 2D
+description: Rasterizes a 2D drawing into a raster in one tiled GPU pass.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`render_2d` rasterizes its input `drawing` into a `raster` at the composition resolution in a single pass. Drawables composite in order with normal blending in the composition's `blend_space`.
+
+Because outlines are evaluated per pixel rather than resampled from intermediate rasters, vector edges stay sharp under any transform or scale. Edge antialiasing is computed per pixel from distance (controlled by `edge_antialias` on [`fill_2d`](fill-2d); [`stroke_2d`](stroke-2d) is always antialiased).
+
+## Motion blur
+
+`motion_blur` sets a shutter angle in degrees (`0` to `360`), centered on the current frame. `0` turns it off, `180` gives a standard film shutter, and `360` blurs across the full frame interval.
+
+`render_2d`'s built-in `motion_blur` blurs placement only: `position`, `scale`, `rotation`, and `anchor` on geometry nodes, [`merge_2d`](merge-2d), and [`instance_2d`](instance-2d). Outlines, paints, `trim_start`, `trim_end`, `dash`, `offset`, text content, and `opacity` are evaluated at the frame center. To blur those animated attributes as well, wrap `render_2d` in a raster [`motion_blur`](../processing/motion-blur) node. When `render_2d` runs inside a raster `motion_blur`, its own `motion_blur` turns off so the outer node's sub-frame samples blur the motion instead.
+
+<NodeReference type="render_2d" />
+
+## Example
+
+A moving circle rasterized with a 180-degree shutter:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "shape_2d",
+      "params": {
+        "geometry_kind": "ellipse",
+        "width": 120,
+        "height": 120,
+        "position": "=vec2(120 + frame * 20, 300)"
+      }
+    },
+    { "id": 2, "type": "fill_2d", "params": { "paint": "#f5b301" } },
+    { "id": 3, "type": "render_2d", "params": { "motion_blur": 180 } },
+    { "id": 4, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 2, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 3, "to_port": "drawing" },
+    { "from_node": 3, "to_node": 4, "to_port": "source" }
+  ]
+}
+```

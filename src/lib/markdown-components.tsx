@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { resolveMarkdownHref } from "@/src/lib/docs-href";
 import {
   describeConstraints,
+  describeMedia,
   describePortConnection,
   formatValue,
   getNodeSchema,
@@ -80,11 +81,12 @@ function nodeReferenceMarkdown(type: string) {
           ["Param", "Type", "Default", "Description"],
           ...params.map(([name, param]) => {
             const options = param["x-lumen-enumOptions"]?.map((option) => code(option.name));
+            const media = describeMedia(param);
 
             return [
               code(name),
-              `${code(param["x-lumen-kind"])} (${describeConstraints(param)})`,
-              code(formatValue(param.default)),
+              `${code(param["x-lumen-kind"])} (${[describeConstraints(param), media && `media: ${media}`].filter(Boolean).join("; ")})`,
+              param.default === undefined ? "Unset" : code(formatValue(param.default)),
               [param.description, options && `Options: ${options.join(", ")}`]
                 .filter(Boolean)
                 .join(" "),

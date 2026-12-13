@@ -1,0 +1,59 @@
+---
+title: Stroke 2D
+description: Strokes a 2D geometry outline with caps, joins, trim, and dashes.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`stroke_2d` strokes its `geometry` input with `paint` and outputs a `drawing` of one drawable. `width` is in the geometry's untransformed pixels and stretches under non-uniform scale, so the stroke is wider across the more scaled axis. A `width` of `0` draws nothing. Strokes are always antialiased.
+
+## Caps, joins, trim, and dashes
+
+Caps, joins, trim, and dashes apply to paths ([`path_2d`](path-2d) and [`text_2d`](text-2d)). A [`shape_2d`](shape-2d) stroke is always whole with round corners, and a stroke of an [`offset_2d`](offset-2d) outline keeps round joins with flat ends where trim and dash cut it.
+
+- `cap` (`round`, `butt`, or `square`) shapes open contour ends, trim cuts, and both ends of every dash (including a dash ending on a corner).
+- `join` (`round`, `miter`, or `bevel`) shapes corners, including corners inside a dash. Smooth curves do not show joins.
+- `miter_limit` caps how far a `miter` join reaches as a multiple of `width` (from inner corner to tip, as in SVG). Corners sharper than `miter_limit` bevel; a right angle needs about `1.414`.
+- `dash` lists up to 16 alternating draw and skip lengths in untransformed pixels, starting with a dash. Each item accepts a literal or an expression. An odd-length list repeats as in SVG, an empty or all-zero list strokes solidly, and a `0` dash with a `round` cap draws a dot.
+- `dash_offset` shifts the dash pattern along each contour before `trim_start` and `trim_end` clip the visible range (`0` to `1`) of each contour.
+
+<NodeReference type="stroke_2d" />
+
+## Example
+
+A dotted line with marching dashes and mitered corners:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "path_2d",
+      "params": {
+        "data": "M 0 0 L 200 -80 L 400 0",
+        "position": [440, 380]
+      }
+    },
+    {
+      "id": 2,
+      "type": "stroke_2d",
+      "params": {
+        "paint": "#ffffff",
+        "width": 6,
+        "cap": "round",
+        "join": "miter",
+        "dash": [0, 14],
+        "dash_offset": "=frame * 2",
+        "trim_end": "=progress(0, 45)"
+      }
+    },
+    { "id": 3, "type": "render_2d" },
+    { "id": 4, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 2, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 3, "to_port": "drawing" },
+    { "from_node": 3, "to_node": 4, "to_port": "source" }
+  ]
+}
+```

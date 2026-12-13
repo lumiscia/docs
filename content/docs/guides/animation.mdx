@@ -1,6 +1,6 @@
 ---
 title: Animation
-description: Animate params with tweens, keyframes, easing, springs, paths, noise, per-glyph staggers and clips.
+description: Animate params with tweens, smooth keyframes, animated gradients, springs, paths, noise, per-glyph staggers and clips.
 ---
 
 You animate a composition by giving params [expressions](../expressions) instead of fixed values. Lumen evaluates each expression on every frame, so a param can change over time.
@@ -28,6 +28,8 @@ You animate a composition by giving params [expressions](../expressions) instead
 { "id": 5, "type": "opacity", "params": { "opacity": "=progress(0, 1s)" } }
 ```
 
+If fades and overlays need to match CSS or HTML Canvas instead of mixing in linear light, set `"blend_space": "srgb"` at the top level of the composition. See [Blend space](../composition-format#blend-space).
+
 `tween(from, to, start, duration, ease)` moves between two values over `duration` frames from frame `start`. It works on numbers, vec2 and vec3 values, colors and path data.
 
 ```json
@@ -42,9 +44,11 @@ You animate a composition by giving params [expressions](../expressions) instead
 }
 ```
 
-`ease` is an easing and defaults to `'linear'`. The `in_*` easings start slow, `out_*` end slow and `in_out_*` do both, in the `quad`, `cubic`, `quart`, `quint`, `sine`, `expo` and `circ` families. The `*_back` easings pull back or overshoot, `*_elastic` oscillate and `*_bounce` bounce. `cubic_bezier(vec2(x1, y1), vec2(x2, y2))` is a CSS-style curve you can pass anywhere an easing name goes. [Easings](../expressions#easings) lists them.
+`ease` defaults to `'linear'`. The `in_*` easings start slow, `out_*` end slow and `in_out_*` do both, in the `quad`, `cubic`, `quart`, `quint`, `sine`, `expo` and `circ` families. The `*_back` easings pull back or overshoot, `*_elastic` oscillate and `*_bounce` bounce. `cubic_bezier(vec2(x1, y1), vec2(x2, y2))` is a CSS-style curve you can pass anywhere an easing name goes. [Easings](../expressions#easings) lists all 33 named easings.
 
-To animate a color, tween or `lerp` between two colors. This background shifts from slate to teal over 90 frames:
+## Colors and animated gradients
+
+To animate a solid color, tween or `lerp` between two colors. Plain color params (such as `shadow.color`, `glow.tint` and `material_3d.color`) take a plain color or a color expression, never a gradient.
 
 ```json
 {
@@ -53,6 +57,29 @@ To animate a color, tween or `lerp` between two colors. This background shifts f
   "params": { "paint": "=lerp(#1e293b, #0f766e, progress(0, 90))" }
 }
 ```
+
+On paint params (such as `background.paint`, `fill_2d.paint`, `stroke_2d.paint` and `text.color`), you can also animate a gradient's geometry (`start`, `end`, `center`, `focal`, `radius`, `angle`) and each stop's `offset` and `color` directly:
+
+```json
+{
+  "id": 1,
+  "type": "background",
+  "params": {
+    "paint": {
+      "type": "linear_gradient",
+      "start": "=vec2(0, sin(time) * 0.25)",
+      "end": [1, 1],
+      "stops": [
+        [0, "=lerp(#0f172a, #1d4ed8, progress(0, 90))"],
+        ["=tween(0.4, 0.7, 0, 90, 'in_out_sine')", "#38bdf8"],
+        [1, "#020617"]
+      ]
+    }
+  }
+}
+```
+
+`type`, `units`, `spread`, `interpolation` and the number of stops stay literal.
 
 ## Keyframes
 
@@ -70,7 +97,20 @@ For more than two values, use a keyframe track. `keyframes(frame, keys...)` take
 }
 ```
 
-Before the first key and after the last, the value holds. A `'hold'` key keeps its value until the next key and then jumps, which also steps text: `=keyframes(frame, 'hold', key(0, 'ten'), key(30, 'hundred'))`. Two path data strings with the same commands interpolate point by point, so `keyframes` and `lerp` can morph a [`path`](../nodes/vector/path)'s `data`.
+Use `'smooth'` as the track or key easing for a monotone cubic Hermite spline with continuous speed across every key and no overshoot between keys. It works on numbers, vec2 and vec3 values, and colors:
+
+```json
+{
+  "id": 3,
+  "type": "camera_3d",
+  "params": {
+    "position": "=keyframes(frame, 'smooth', key(0, vec3(-4, 1.5, 5)), key(45, vec3(0, 2.2, 3.5)), key(90, vec3(4, 1.2, 5)))",
+    "look_at": true
+  }
+}
+```
+
+Before the first key and after the last, the value holds. A `'hold'` key keeps its value until the next key and then jumps, which also steps text: `=keyframes(frame, 'hold', key(0, 'ten'), key(30, 'hundred'))`. Two path data strings with the same commands interpolate point by point, so `keyframes` and `lerp` can morph a [`path_2d`](../nodes/vector/path-2d)'s `data`.
 
 ## Springs
 
@@ -91,26 +131,35 @@ Before the first key and after the last, the value holds. A `'hold'` key keeps i
 
 ## Paths and noise
 
-`path_point(path_data, t)` is the point `t` of the way along a path, by arc length, and `path_angle(path_data, t)` is the direction it heads there, in degrees. Together they move a layer along a curve at a steady speed and turn it to follow:
+`path_point(path_data, t)` is the point `t` of the way along a path, by arc length, and `path_angle(path_data, t)` is the direction it heads there, in degrees. Together they move a [`shape_2d`](../nodes/vector/shape-2d) along a curve at a steady speed and turn it to follow, then style and rasterize it with [`fill_2d`](../nodes/vector/fill-2d) and [`render_2d`](../nodes/vector/render-2d):
 
 ```json
 {
-  "id": 3,
-  "type": "shape",
-  "params": {
-    "geometry_kind": "rectangle",
-    "width": 60,
-    "height": 30,
-    "fill_paint": "#f5b301",
-    "position": "=path_point('M 100 400 C 400 100 800 700 1180 400', progress(0, 3s))",
-    "rotation": "=path_angle('M 100 400 C 400 100 800 700 1180 400', progress(0, 3s))"
-  }
+  "nodes": [
+    {
+      "id": 3,
+      "type": "shape_2d",
+      "params": {
+        "geometry_kind": "rectangle",
+        "width": 60,
+        "height": 30,
+        "position": "=path_point('M 100 400 C 400 100 800 700 1180 400', progress(0, 3s))",
+        "rotation": "=path_angle('M 100 400 C 400 100 800 700 1180 400', progress(0, 3s))"
+      }
+    },
+    { "id": 4, "type": "fill_2d", "params": { "paint": "#f5b301" } },
+    { "id": 5, "type": "render_2d" }
+  ],
+  "connections": [
+    { "from_node": 3, "to_node": 4, "to_port": "geometry" },
+    { "from_node": 4, "to_node": 5, "to_port": "drawing" }
+  ]
 }
 ```
 
 `noise(seed, x)` is a smooth curve from -1 to 1 that varies about once per unit of `x`, so `=noise(1, time * 2) * 6` wobbles a rotation by up to 6 degrees, twice a second. `random(seed, x)` is a fixed random number from 0 up to 1, such as one per glyph with `random(glyph)`. Both give the same result on every render.
 
-## Per-glyph text
+## Per-glyph text and instanced copies
 
 A `text` node evaluates `glyph_offset`, `glyph_scale`, `glyph_rotation` and `glyph_opacity` once per glyph. In those params, `glyph`, `word`, `line` and `span` give the index of the glyph being drawn, so you can stagger each one:
 
@@ -129,6 +178,8 @@ A `text` node evaluates `glyph_offset`, `glyph_scale`, `glyph_rotation` and `gly
 
 Each glyph starts 2 frames after the one before it. Use `word`, `line` or `span` in place of `glyph` to stagger words, lines or spans.
 
+In [`instance_2d`](../nodes/vector/instance-2d) and [`instance_3d`](../nodes/scene/instance-3d), `instance` and `instance_count` stagger repeated copies the same way. `instance_2d` also reads per-copy numeric lists with `instance_data('name')`.
+
 ## Reusable motion
 
 Put motion you repeat into a function in the top-level `functions` object, then call it from any param:
@@ -145,7 +196,7 @@ Put motion you repeat into a function in the top-level `functions` object, then 
 
 ## Clip timing
 
-A `clip` node plays a template on its own clock, so the template's animation starts when the clip does. `start` sets the parent frame it begins on, `speed` changes its playback rate, `offset` skips into it, and `end` chooses whether it hides, holds its last frame or loops when it finishes.
+A `clip` node plays a template on its own clock, so the template's animation starts when the clip does. `start` sets the parent frame it begins on, `speed` changes its playback rate, `offset` skips into it, and `end` chooses whether it hides, holds its last frame or loops when it finishes. This works for both raster templates and scene-output templates.
 
 ```json
 {
@@ -159,7 +210,7 @@ See [Templates](../composition-format#templates) for defining the template.
 
 ## In TypeScript
 
-`@lumiscia/lumen-shared` has a typed helper for each of these functions. They produce the same expression strings:
+`@lumiscia/lumen-shared` has a typed helper for each of these functions, plus `sampledKeys()` to sample a TypeScript function into a `'smooth'` keyframe track. They produce the same expression strings:
 
 <Tabs items={["JSON", "TypeScript"]}>
 <Tab value="JSON">

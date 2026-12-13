@@ -1,0 +1,30 @@
+---
+title: Pixel Sort
+description: Sorts runs of pixels along rows or columns by luma, hue or saturation.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`pixel_sort` sorts contiguous runs of pixels along `horizontal` rows or `vertical` columns by `luma`, `hue` or `saturation` (`key`), smearing selected regions into streaks.
+
+Only pixels whose `key` value falls between `low` and `high` (0 to 1) are sorted. Pixels outside that range, along with fully transparent pixels, stay in place and end the current run. Runs longer than `max_length` (at least 2, capped at 1,024 pixels) split into segments of that length, and each segment sorts separately.
+
+Each run sorts from lowest `key` to highest, or highest to lowest when `reverse` is `true`, and equal keys keep their original order. Pixels move whole with their alpha, so the output contains the exact pixels of the source.
+
+<NodeReference type="pixel_sort" />
+
+## Example
+
+```json
+{
+  "id": 1,
+  "type": "pixel_sort",
+  "params": {
+    "direction": "horizontal",
+    "key": "luma",
+    "low": 0.2,
+    "high": 0.9,
+    "max_length": 120
+  }
+}
+```

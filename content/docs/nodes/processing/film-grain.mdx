@@ -1,0 +1,29 @@
+---
+title: Film Grain
+description: Adds canvas-anchored, brightness-responsive film grain to a raster.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`film_grain` adds film grain that responds to image brightness. The grain pattern is anchored to the canvas origin, so it stays fixed as the source moves and matches across render scales. Alpha is untouched.
+
+`amount` sets grain strength. `size` sets one grain's width in composition pixels (minimum 0.5), and `roughness` mixes in a second grain four times as coarse without changing overall strength. `response` controls brightness falloff (0 grains every tone equally; 1 grains midtones only and keeps black and white clean). `monochrome` applies one luma grain to all channels (`true`) or independent color grain per channel (`false`).
+
+`seed` picks an independent pattern. Set `seed` to `"=frame"` to animate the grain every frame.
+
+<NodeReference type="film_grain" />
+
+## Example
+
+```json
+{
+  "id": 1,
+  "type": "film_grain",
+  "params": {
+    "amount": 0.1,
+    "size": 2,
+    "response": 0.6,
+    "seed": "=frame"
+  }
+}
+```

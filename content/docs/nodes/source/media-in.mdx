@@ -9,13 +9,13 @@ import { NodeReference } from "@/src/components/mdx/node-reference";
 
 `range_start` and `range_end` pick the source frames to play. `range_end` is the first frame past the range; leave it out to play to the end of the source.
 
-`alpha` says how a video with an alpha channel stores its colour. `straight`, the default, suits most files. Use `premultiplied` for sources whose colour is already multiplied by alpha, such as many ProRes exports, which would otherwise show dark edges.
+`alpha` says how a video with an alpha channel stores its color. `straight`, the default, suits most files. Use `premultiplied` for sources whose color is already multiplied by alpha, such as many ProRes exports, which would otherwise show dark edges.
 
 ## Color
 
-Images follow their embedded ICC profile, so a Display P3 or Adobe RGB photo renders with its own colours, and 16-bit PNG and TIFF images keep their depth. An image without a profile is sRGB.
+Images follow their embedded ICC profile, so a Display P3 or Adobe RGB photo renders with its own colors, and 16-bit PNG and TIFF images keep their depth. An image without a profile is sRGB.
 
-Video follows its primaries and transfer tags. BT.2020 and Display P3 footage converts to the working space, and PQ and HLG HDR video is tone-mapped to SDR as it is read, with HDR reference white (203 nits) at about sRGB code 229. A profile or tag the engine can't honour renders as sRGB or SDR BT.709, with a `media.color_unsupported` warning.
+Video follows its primaries and transfer tags. BT.2020 and Display P3 footage converts to the working space, and PQ and HLG HDR video is tone-mapped to SDR as it is read, with HDR reference white (203 nits) at about sRGB code 229. A profile or tag the engine can't honor renders as sRGB or SDR BT.709, with a `media.color_unsupported` warning.
 
 ## Errors
 

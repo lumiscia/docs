@@ -1,0 +1,61 @@
+---
+title: Merge 2D
+description: Stacks 2D drawings in order with a shared transform and optional clip geometry.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`merge_2d` composites all `drawings` connected to it in input order (first lowest) and applies a shared 2D transform (`position`, `scale`, `rotation`, and `anchor`) to everything inside, including strokes, shadows, and its own `clip`.
+
+## Clipping
+
+Wire any `geometry` node into the optional `clip` port to mask every drawing inside the merge, including strokes and shadows, to the region a fill of that geometry covers. Clipping is evaluated in the same rasterization pass in the merge's local pixels, so the merge's transform moves the clip together with its drawings.
+
+- Set `clip_invert` to `true` to cut the clip geometry's shape out as a hole instead.
+- Clips on nested `merge_2d` nodes multiply.
+- A [`shadow_2d`](shadow-2d) around a clipped `merge_2d` casts the clipped drawing. The clip moves and softens with each shadow.
+- A [`text_2d`](text-2d) clip with more than 8,192 outline points fails the render.
+
+<NodeReference type="merge_2d" />
+
+## Example
+
+A circle revealed from bottom to top by an animated rectangle clip:
+
+```json
+{
+  "nodes": [
+    {
+      "id": 1,
+      "type": "shape_2d",
+      "params": {
+        "geometry_kind": "ellipse",
+        "width": 300,
+        "height": 300,
+        "position": [50, 50]
+      }
+    },
+    { "id": 2, "type": "fill_2d", "params": { "paint": "#ffd23f" } },
+    {
+      "id": 3,
+      "type": "shape_2d",
+      "params": {
+        "geometry_kind": "rectangle",
+        "width": 400,
+        "height": 400,
+        "position": "=vec2(0, 400 - frame * 6)"
+      }
+    },
+    { "id": 4, "type": "merge_2d", "params": { "position": [440, 160] } },
+    { "id": 5, "type": "render_2d" },
+    { "id": 6, "type": "media_output" }
+  ],
+  "connections": [
+    { "from_node": 1, "to_node": 2, "to_port": "geometry" },
+    { "from_node": 2, "to_node": 4, "to_port": "drawings" },
+    { "from_node": 3, "to_node": 4, "to_port": "clip" },
+    { "from_node": 4, "to_node": 5, "to_port": "drawing" },
+    { "from_node": 5, "to_node": 6, "to_port": "source" }
+  ]
+}
+```

@@ -7,53 +7,61 @@ Lumiscia bills a flat fee for each successful render and for the time a GPU spen
 
 ## Plans
 
-| Plan | Price         | Monthly credit |
-| ---- | ------------- | -------------: |
-| Free | $0            |             $5 |
-| Pro  | $50 per month |            $50 |
+| Plan                   | Price          | Monthly credit | Standard render time |   Batch render time |
+| ---------------------- | -------------- | -------------: | -------------------: | ------------------: |
+| Pay as you go (`payg`) | $0             |             $0 |    $0.006 per second |   $0.003 per second |
+| Starter (`starter`)    | $20 per month  |            $20 |    $0.005 per second |  $0.0025 per second |
+| Pro (`pro`)            | $100 per month |           $100 |   $0.0035 per second | $0.00175 per second |
 
-Pro also lowers the render-time rate and adds high queue priority, 10 renders at a time, 4K output, and shared workspace billing.
+Your first workspace receives a one-time $5 trial credit if your email is verified when you create it. The credit goes to your workspace balance and does not expire. Creating your first workspace with an unverified email forfeits the credit, and closing a workspace does not reset it.
 
-Charges come out of the monthly credit first, then your workspace balance. Unused credit expires at the end of the month. You top up the balance in the dashboard, $10 minimum per top-up.
+Monthly credit resets on the 1st (UTC) and does not roll over. Charges come out of monthly credit first, then your workspace balance.
+
+Manage plans, view transactions, and top up your balance on `/dashboard/usage` in the dashboard. Top-ups range from $10 to $1,000 per checkout and do not expire. They add balance only and do not change your plan limits. Upgrading to Starter or Pro opens a checkout. To return to Pay as you go, cancel in the billing portal. The change takes effect at the end of the billing period.
 
 ## Rates
 
-| Item              | Rate                                                            |
-| ----------------- | --------------------------------------------------------------- |
-| Render            | $0.01 per successful render                                     |
-| Render time       | $0.0075 per second, or $0.005 per second on Pro                 |
-| Batch render time | Half the render-time rate. See [Batch renders](#batch-renders). |
-| Media             | $0.005 per GB uploaded or imported from a URL                   |
+| Item              | Rate                                                                                                                          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Render            | $0.01 per successful render                                                                                                   |
+| Render time       | $0.006 (Pay as you go), $0.005 (Starter), or $0.0035 (Pro) per second                                                         |
+| Batch render time | Half the render-time rate: $0.003 (Pay as you go), $0.0025 (Starter), or $0.00175 (Pro). See [Batch renders](#batch-renders). |
+| Media             | $0.005 per GB (10⁹ bytes) uploaded or imported from a URL                                                                     |
 
-The GPU worker measures render time to the millisecond, and there is no minimum. It counts only rendering, so queue time, worker cold starts, media downloads, and the artifact upload are free. Failed renders cost nothing. Every output format is billed at the same rates, the render fee plus render time.
+Render time is measured to the millisecond with no minimum, and the $0.01 base fee applies to every successful render. Queue wait, worker cold starts, media downloads, and artifact upload are free, and sharing a GPU with other renders does not raise your render time. Failed and cancelled renders cost $0. All output formats (`mp4`, `mov`, `png`, `jpeg`) use the same formula.
 
-Media is charged when its bytes arrive, so a file that is later rejected or deleted is still billed, and so is media whose render fails. Renders and uploads made with a test API key are free.
+Media is charged when its bytes arrive, before validation. Rejected or deleted media is still billed, and so is media used by a render that fails or is cancelled. URL imports are charged on downloaded size. Renders and uploads made with a test API key are free.
 
-To start a render, your monthly credit and balance together must cover the $0.01 render fee, and an upload needs enough to cover its own charge. Otherwise the API rejects the request with a `400` and the code `insufficient_balance`.
+To start a live render, your monthly credit and workspace balance together must cover at least the $0.01 base fee, and a live upload or URL import needs enough funds to cover its own charge. Otherwise the API rejects the request with a `400` and the code `insufficient_balance`. Your balance is not a hard spending cap, so an admitted render can cost more than your remaining balance.
 
 ## Queue priority
 
-Your workspace tier sets its queue priority, concurrency, and output limits:
+Your plan sets your workspace's queue priority, concurrency, and output limits:
 
-| Workspace                     | Queue priority  | Renders at a time | New renders a minute | Max resolution | Max length | Artifacts kept |
-| ----------------------------- | --------------- | ----------------: | -------------------: | -------------- | ---------- | -------------- |
-| Free, never topped up         | After paid work |                 1 |                   20 | 1080p          | 2 minutes  | 1 day          |
-| Any top-up                    | Standard        |                 3 |                   60 | 4K             | No limit   | 7 days         |
-| Pro, or $100 in total top-ups | High            |                10 |                  300 | 4K             | No limit   | 7 days         |
+| Plan                   | Queue priority | Standard renders at a time | New standard renders a minute | Max resolution    | Max length                                    | Artifacts kept |
+| ---------------------- | -------------- | -------------------------: | ----------------------------: | ----------------- | --------------------------------------------- | -------------- |
+| Pay as you go (`payg`) | Lowest         |                          2 |                            60 | 1080p (1920×1080) | 120 seconds                                   | 7 days         |
+| Starter (`starter`)    | Middle         |                          5 |                           300 | 4K (3840×2160)    | 300 seconds                                   | 14 days        |
+| Pro (`pro`)            | Highest        |                         15 |                         1,200 | 4K (3840×2160)    | No plan cap (global 10,800-frame cap applies) | 30 days        |
 
-The resolution limit counts pixels, so 1080p allows 1920×1080 or 1080×1920. Renders past your concurrency limit wait in `queued` until a slot frees up. Creating more new renders in a minute than your tier allows answers `429` with `render_rate_limited`. Live and test keys count separately, and a [cached](#billing-in-the-api) response doesn't count. All tiers share the [API limits](how-it-works#validation), such as 60 fps and 10,800 frames.
+The resolution limit checks pixel count, so Pay as you go allows both 1920×1080 and 1080×1920. Global API limits of 3,840 px wide and 2,160 px tall apply on every plan.
+
+Duration limits count rendered frames. Pro has no plan duration cap, but the global 10,800-frame cap (360 seconds at 30 fps, or 180 seconds at 60 fps) applies on every plan.
+
+Renders past your concurrency limit wait in `queued` until a slot frees up. Creating more new standard renders in a minute than your plan allows returns `429` with `render_rate_limited`, separate from the per-API-key limit of 100 requests per minute (`429 rate_limited`). Live and test keys count separately, and a 5-minute [cached](#billing-in-the-api) response does not count against the per-minute render creation limit. All plans share the global [API limits](how-it-works#validation).
 
 ## Batch renders
 
-A batch render waits for idle GPU time and costs half the per-second rate: $0.00375 per second, or $0.0025 on Pro. The $0.01 fee per render stays the same. To make one, add `"priority": "batch"` next to `composition` and `media` in the body of `POST https://api.lumiscia.com/v1/renders`. The render stays `queued` until idle capacity picks it up, and its `priority` reads `batch`. After 12 hours it is queued like a standard render. One that has not started after 14 hours fails with `dispatch_lost`. Batch renders don't count against your renders at a time or your new renders a minute. The SDK's `render()` doesn't take `priority`, so send this request yourself.
+Batch renders are available on every plan, wait for idle GPU capacity, and cost half the per-second rate: $0.003 (Pay as you go), $0.0025 (Starter), or $0.00175 (Pro) per second. The $0.01 per-render base fee stays the same. To make one, add `"priority": "batch"` next to `composition` and `media` in the body of `POST https://api.lumiscia.com/v1/renders`. The SDK's `render()` does not expose `priority`, so send this request over HTTP directly.
 
-A batch request that breaks one of these rules is rejected with its code:
+The render stays `queued` with `priority: "batch"` until a worker with idle capacity picks it up. Batch renders do not count against your standard concurrency or per-minute limits. After 12 hours queued, a batch render runs like a standard render at the batch price. If it has not started after 14 hours, it fails with `dispatch_lost` (retryable).
 
-| Rule                                                                           | Code                                |
-| ------------------------------------------------------------------------------ | ----------------------------------- |
-| Your workspace has topped up or subscribed to Pro.                             | `batch_requires_paid_plan`          |
-| Every media file the render uses has at least 14 hours left before it expires. | `media_expires_before_batch_window` |
-| The workspace has fewer than 1,000 batch renders queued or processing.         | `batch_queue_full`                  |
+A batch request that breaks one of these rules is rejected with its status and code:
+
+| Rule                                                                           | Status and code                                                                         |
+| ------------------------------------------------------------------------------ | --------------------------------------------------------------------------------------- |
+| Every media file the render uses has at least 14 hours left before it expires. | `400` (manifest entry) or `422` (`asset:<id>`) with `media_expires_before_batch_window` |
+| The workspace has fewer than 1,000 batch renders queued or processing.         | `429` with `batch_queue_full`                                                           |
 
 ## Render time
 
@@ -83,28 +91,28 @@ These are rough figures. 4K output takes longer, and every render reports its ex
 function estimateRenderCost(durationSeconds: number, fps: number, framesPerSecond: number) {
   const frames = durationSeconds * fps;
   const renderSeconds = frames / framesPerSecond;
-  return { frames, renderSeconds, dollars: 0.01 + renderSeconds * 0.0075 };
+  return { frames, renderSeconds, dollars: 0.01 + renderSeconds * 0.006 };
 }
 
 console.log(estimateRenderCost(30, 30, 180));
-// { frames: 900, renderSeconds: 5, dollars: 0.0475 }
+// { frames: 900, renderSeconds: 5, dollars: 0.04 }
 ```
 
-| Scenario                 | Frames | Render time |    Cost |
-| ------------------------ | -----: | ----------: | ------: |
-| 12 s at 30 fps, simple   |    360 |         1 s | $0.0175 |
-| 30 s at 30 fps, standard |    900 |         5 s | $0.0475 |
-| 60 s at 30 fps, heavy    |  1,800 |        30 s |  $0.235 |
+| Scenario                 | Frames | Render time |   Cost |
+| ------------------------ | -----: | ----------: | -----: |
+| 12 s at 30 fps, simple   |    360 |         1 s | $0.016 |
+| 30 s at 30 fps, standard |    900 |         5 s |  $0.04 |
+| 60 s at 30 fps, heavy    |  1,800 |        30 s |  $0.19 |
 
-These costs use the standard rate. At $0.0475 each, the Free plan's $5 credit covers 105 standard 30-second renders. For a closer estimate, render a short representative range with `output.frames` and scale its render time by the full frame count.
+These examples use the Pay as you go standard rate ($0.006 per second). At $0.04 each, the one-time $5 trial credit covers 125 standard 30-second renders before media upload fees. For a closer estimate, render a short representative range with `output.frames` and scale its render time by the full frame count.
 
 ## Billing in the API
 
-`POST https://api.lumiscia.com/v1/renders` returns `202` with `cached: false` when it creates a render. If your workspace submitted an identical request body (same composition, media manifest, webhook URL, `codec`, `quality`, `bitDepth`, `alpha`, `output` and `priority`) with the same kind of key, live or test, in the last 5 minutes, it returns `200` with `cached: true` and the existing render, and you aren't charged again. Treat both as success. An identical request after 5 minutes creates and bills a new render.
+`POST https://api.lumiscia.com/v1/renders` returns `202` with `cached: false` when it creates a render. If your workspace submitted an identical request body with the same kind of key (live or test) in the last 5 minutes, it still returns `202` with `cached: true` and the existing render, and you aren't charged again. Cancelled renders are never reused by the 5-minute cache. An identical request after 5 minutes creates and bills a new render.
 
-To retry safely after a timeout, send an `Idempotency-Key` header of 1 to 255 printable ASCII characters without spaces, such as a UUID, or pass `idempotencyKey` to the SDK's `render()`. For 24 hours, a request with the same key gets the first response again, with an `idempotent-replayed: true` header, and creates no second render. Reusing a key with a different body answers `422` with `idempotency_key_reused`, and a retry that arrives while the first request is still running answers `409` with `idempotency_key_in_progress`. If the first request failed, a retry with its key runs again.
+To retry safely after a timeout, send an `Idempotency-Key` header of 1 to 255 printable ASCII characters without spaces, such as a UUID, or pass `idempotencyKey` to the SDK's `render()`. For 24 hours, a request with the same key gets the first response again, with an `idempotent-replayed: true` header, and creates no second render. An invalid key returns `400` with `invalid_idempotency_key`, reusing a key with a different body returns `422` with `idempotency_key_reused`, and a retry that arrives while the first request is still running returns `409` with `idempotency_key_in_progress`. If the first request failed, a retry with its key runs again.
 
-The response's `render` object includes `status` (`queued`, `processing`, `succeeded`, or `failed`), `priority`, `inputHash`, and `costMicros`, the cost in millionths of a dollar. `costMicros` stays 0 until the render succeeds.
+The response's `render` object includes `status` (`queued`, `processing`, `succeeded`, `failed`, or `cancelled`) and `costMicros`, the cost in millionths of a dollar. `costMicros` stays 0 until the render succeeds.
 
 ## Lowering cost
 
@@ -116,13 +124,13 @@ The response's `render` object includes `status` (`queued`, `processing`, `succe
 
 ## FAQ
 
-### Can I run more than 10 renders at a time?
+### How many renders can I run at a time?
 
-Yes. After $1,000 in total top-ups, your workspace can run 25 renders at a time and create 1,200 new renders a minute, with the highest queue priority. Other limits match the Pro row in [Queue priority](#queue-priority). A Pro subscription alone doesn't unlock this tier. [Batch renders](#batch-renders) don't count against the limit at all.
+Pay as you go runs 2 standard renders at a time (60 new per minute), Starter runs 5 (300 per minute), and Pro runs 15 (1,200 per minute). [Batch renders](#batch-renders) do not count against standard concurrency or per-minute limits, with up to 1,000 batch renders queued or processing at once. Top-ups add balance only and do not increase concurrency.
 
 ### Is there a monthly minimum?
 
-No. The Free plan has no monthly fee. You pay only for renders and uploads beyond your monthly credit.
+No. Pay as you go has no monthly fee and no monthly credit. You pay only for successful renders and media uploads beyond your one-time $5 trial credit.
 
 ### Are node types priced differently?
 
@@ -134,4 +142,4 @@ No. Previews run on the viewer's device through WebAssembly. You pay only when y
 
 ### How do I check what I was charged?
 
-Every charge appears in the usage history in the dashboard. For questions about a charge, contact [support](help/support) with the render ids involved.
+Every charge and credit adjustment appears on `/dashboard/usage` in the dashboard. For questions about a charge, contact [support](help/support) with the render ids involved.

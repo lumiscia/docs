@@ -1,0 +1,41 @@
+---
+title: Color Correct
+description: Adjusts white balance, lift, gain, offset, gamma, contrast and tone curves.
+---
+
+import { NodeReference } from "@/src/components/mdx/node-reference";
+
+`color_correct` grades a raster in five steps, in this order. Alpha passes through unchanged, and default values leave the raster untouched.
+
+1. White balance: `temperature` warms (positive) or cools (negative) the image, and `tint` shifts it toward magenta (positive) or green (negative). Neutral gray keeps its brightness.
+2. Lift, gain and offset: `lift` raises the darks of each channel, `gain` multiplies each channel, and `offset` adds to each channel afterward.
+3. Gamma: `gamma` above 1 brightens the midtones of each channel.
+4. Contrast: `contrast` above 1 pushes values away from `pivot`, the brightness that stays fixed (0.18 is mid gray).
+5. Curves: `curves` applies tone curves to the sRGB-encoded color, `master` first and then `red`, `green` and `blue`.
+
+Steps 1 to 4 work in linear light in either `blend_space`. `lift`, `gain`, `offset` and `gamma` take `[red, green, blue]` or a `vec3` expression. Each curve takes up to 16 `[x, y]` points in 0 to 1 with strictly increasing `x`, joined by a smooth curve that stays flat before the first point and after the last. The `curves` object and each point list are literal, but every `x` and `y` number accepts an expression.
+
+<NodeReference type="color_correct" />
+
+## Example
+
+Warm the highlights, raise midtones with a master curve and add contrast:
+
+```json
+{
+  "id": 1,
+  "type": "color_correct",
+  "params": {
+    "temperature": 0.15,
+    "gain": [1.05, 1.0, 0.95],
+    "contrast": 1.1,
+    "curves": {
+      "master": [
+        [0, 0],
+        [0.5, 0.6],
+        [1, 1]
+      ]
+    }
+  }
+}
+```

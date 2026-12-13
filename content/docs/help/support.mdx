@@ -3,7 +3,7 @@ title: Support
 description: Where to get help with Lumiscia and Lumen, and what to include.
 ---
 
-Email [support@lumiscia.com](mailto:support@lumiscia.com) or use the [contact form](https://lumiscia.com/contact). The team replies within a business day.
+Email [support@lumiscia.com](mailto:support@lumiscia.com) or use the [contact form](https://lumiscia.com/contact). The team aims to reply within a business day.
 
 <Cards>
   <Card
@@ -44,8 +44,8 @@ Send the details that apply to your issue:
 
 ## Render issues
 
-For failed or slow renders, include the render id, its last status (`queued`, `processing`, `succeeded`, or `failed`), and for a failed render its `error.code`. If media is involved, say whether you uploaded the file or registered it from a URL.
+For failed, cancelled, or slow renders, include the render id, its last status (`queued`, `processing`, `succeeded`, `failed`, or `cancelled`), and for a failed or cancelled render its `error.code` and `error.media` (if present). If media is involved, say whether you uploaded the file or imported it from a URL.
 
 ## Billing questions
 
-Include the workspace, the approximate time range, and the render ids or input hashes behind the charge. Every charge also appears in the usage history in the dashboard.
+Include the workspace, the approximate time range, and the render ids or input hashes behind the charge. Every charge and credit adjustment also appears on `/dashboard/usage` in the dashboard.
